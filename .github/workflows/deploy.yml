@@ -1,10 +1,10 @@
-name: Publish Anime TV guide
+﻿name: Deploy Anime TV
 
 on:
   push:
-    branches: [main]
+    branches: [ "main" ]
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,32 +13,35 @@ permissions:
   id-token: write
 
 concurrency:
-  group: anime-tv-pages
+  group: "pages"
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build-and-deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Node
+      
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          
       - name: Build guide
-        env:
-          YUMMY_APPLICATION_TOKEN: ${{ secrets.YUMMY_APPLICATION_TOKEN }}
-        run: node scripts/build-guide.js dist/api/v1/guide.json
-      - name: Configure GitHub Pages
+        run: node scripts/generate-lineup.js dist
+        
+      - name: Setup Pages
         uses: actions/configure-pages@v5
-      - name: Upload guide
+        
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
-      - name: Deploy guide
+          path: './dist'
+          
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
