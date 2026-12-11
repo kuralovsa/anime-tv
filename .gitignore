@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+*.ipk
+dist/
+node_modules/

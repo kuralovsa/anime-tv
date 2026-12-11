@@ -1,0 +1,10 @@
+{
+  "id": "com.animetv.demo",
+  "version": "1.0.1",
+  "vendor": "Anime TV",
+  "type": "web",
+  "main": "index.html",
+  "title": "Anime TV",
+  "icon": "icon.png",
+  "requiredACG": []
+}
