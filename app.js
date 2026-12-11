@@ -102,7 +102,7 @@
   var currentProgramIndex = 0;
   var liveSeekOffsetSeconds = 0;
   var liveOverlayTimer = null;
-  var liveRefreshTimer = null;
+  var liveErrorStreak = 0;
 
   function getAnime(id) {
     return anime.find(function (item) { return item.id === id; }) || anime[0];
@@ -239,6 +239,7 @@
     var episodeLabel = getEpisodeLabel(program);
     var channel = getChannel(currentChannelIndex);
     stopLiveEmbed();
+    document.getElementById("live-screen").classList.remove("has-video");
     liveVideo.classList.remove("is-hidden");
     liveVideo.loop = program.loopPlayback === true;
     document.getElementById("live-channel-logo").textContent = channel.logo || channel.name.slice(0, 1);
@@ -330,18 +331,25 @@
     }
     document.getElementById("live-play-button").focus();
     setLiveStatus("");
-    showLiveInfo(false);
-    if (liveRefreshTimer) {
-      window.clearInterval(liveRefreshTimer);
+    liveErrorStreak = 0;
+    // Канал включается сразу, дальше передачи идут подряд (см. advanceLiveProgram).
+    showLiveInfo(true);
+  }
+
+  function advanceLiveProgram() {
+    if (!livePrograms.length) {
+      return;
     }
-    liveRefreshTimer = window.setInterval(function () {
-      livePrograms = getChannel(currentChannelIndex).programs || [];
-      var current = getCurrentProgramIndex(getChannel(currentChannelIndex));
-      if (current !== currentProgramIndex) {
-        currentProgramIndex = current;
-        showLiveInfo(false);
+    for (var step = 1; step <= livePrograms.length; step += 1) {
+      var candidate = getLiveProgram(currentProgramIndex + step);
+      if (candidate && (isEmbedUrl(candidate.embedUrl) || isPlaybackUrl(candidate.playbackUrl))) {
+        currentProgramIndex = (currentProgramIndex + step) % livePrograms.length;
+        liveSeekOffsetSeconds = 0;
+        showLiveInfo(true);
+        return;
       }
-    }, 30000);
+    }
+    setLiveStatus("В этом канале нет доступных передач.");
   }
 
   function setGuideStatus(message) {
@@ -350,6 +358,8 @@
 
   function renderChannelCards() {
     var grid = document.getElementById("channel-grid");
+    // Сетка перерисовывается раз в минуту — запоминаем, какая карточка была в фокусе.
+    var focusedIndex = Array.prototype.indexOf.call(grid.children, document.activeElement);
     grid.innerHTML = "";
     liveChannels.forEach(function (channel) {
       var programs = channel.programs || [];
@@ -381,6 +391,18 @@
       card.addEventListener("click", function () { startLive(channel.id); });
       grid.appendChild(card);
     });
+    if (focusedIndex >= 0 && grid.children[focusedIndex]) {
+      grid.children[focusedIndex].focus();
+    }
+  }
+
+  function channelsWord(count) {
+    var last = count % 10;
+    var lastTwo = count % 100;
+    if (lastTwo >= 11 && lastTwo <= 14) {
+      return "каналов";
+    }
+    return last === 1 ? "канал" : last >= 2 && last <= 4 ? "канала" : "каналов";
   }
 
   function changeChannel(offset) {
@@ -391,8 +413,9 @@
     livePrograms = getChannel(currentChannelIndex).programs || [];
     currentProgramIndex = getCurrentProgramIndex(getChannel(currentChannelIndex));
     liveSeekOffsetSeconds = 0;
+    liveErrorStreak = 0;
     setLiveStatus("");
-    showLiveInfo(false);
+    showLiveInfo(true);
   }
 
   function toggleLivePlayback() {
@@ -423,10 +446,6 @@
     if (liveOverlayTimer) {
       window.clearTimeout(liveOverlayTimer);
       liveOverlayTimer = null;
-    }
-    if (liveRefreshTimer) {
-      window.clearInterval(liveRefreshTimer);
-      liveRefreshTimer = null;
     }
     liveVideo.pause();
     liveVideo.removeAttribute("src");
@@ -773,7 +792,13 @@
   document.getElementById("player-next-button").addEventListener("click", playNextEpisode);
   videoPlayer.addEventListener("ended", playNextEpisode);
   searchInput.addEventListener("input", renderCards);
+  liveVideo.addEventListener("waiting", function () {
+    if (liveDialog.open) {
+      setLiveStatus("Загрузка потока…");
+    }
+  });
   liveVideo.addEventListener("playing", function () {
+    liveErrorStreak = 0;
     document.getElementById("live-screen").classList.add("has-video");
     document.getElementById("live-play-button").textContent = "Ⅱ Пауза";
     setLiveStatus("");
@@ -786,11 +811,27 @@
   });
   liveVideo.addEventListener("error", function () {
     document.getElementById("live-screen").classList.remove("has-video");
-    setLiveStatus("Не удалось воспроизвести источник этой передачи.");
+    if (!liveDialog.open || !liveVideo.getAttribute("src")) {
+      return;
+    }
+    var code = liveVideo.error ? liveVideo.error.code : 0;
+    liveErrorStreak += 1;
+    // Битая ссылка не должна останавливать эфир: пробуем следующую передачу (не более трёх подряд).
+    if (liveErrorStreak <= 3 && livePrograms.length > 1) {
+      setLiveStatus("Не удалось воспроизвести передачу (код " + code + "). Включаю следующую…");
+      window.setTimeout(function () {
+        if (liveDialog.open && liveVideo.error) {
+          advanceLiveProgram();
+        }
+      }, 1500);
+    } else {
+      setLiveStatus("Не удалось воспроизвести источник этой передачи (код " + code + ").");
+    }
   });
   liveVideo.addEventListener("ended", function () {
-    document.getElementById("live-play-button").textContent = "Передача завершена";
-    setLiveStatus("Передача завершена. Продолжайте по расписанию канала.");
+    if (liveDialog.open) {
+      advanceLiveProgram();
+    }
   });
   liveVideo.addEventListener("timeupdate", function () {
     if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
@@ -970,7 +1011,7 @@
     if (!liveChannels.length) {
       throw new Error("Программа передач не содержит каналов.");
     }
-    setGuideStatus(liveChannels.length + " канала · расписание по местному времени");
+    setGuideStatus(liveChannels.length + " " + channelsWord(liveChannels.length) + " · расписание по местному времени");
     renderChannelCards();
   }).catch(function (error) {
     var localGuide = window.ANIME_TV_LINEUP;

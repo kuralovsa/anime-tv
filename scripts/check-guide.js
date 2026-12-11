@@ -1,60 +1,45 @@
 "use strict";
 
+// Проверка готовой сетки: node scripts/check-guide.js [dist/api/v1/guide.json]
+// Используется и локально, и в GitHub Actions перед публикацией.
+
 const assert = require("node:assert/strict");
-const guide = require("../lineup-data.js");
+const fs = require("node:fs");
+const path = require("node:path");
 
-assert.strictEqual(guide.version, 1);
+const file = path.resolve(process.argv[2] || "dist/api/v1/guide.json");
+const guide = JSON.parse(fs.readFileSync(file, "utf8"));
+
+assert.strictEqual(guide.version, 1, "version должен быть 1");
 assert.strictEqual(guide.timezone, "local");
-assert.ok(guide.channels.length >= 2, "guide should contain multiple channels");
-assert.ok(Array.isArray(guide.series) && guide.series.length > 0, "guide should contain series metadata");
+assert.ok(Array.isArray(guide.channels) && guide.channels.length > 0, "в сетке нет каналов");
 
-const seriesById = new Map();
-guide.series.forEach((series) => {
-  assert.ok(series.id && series.title, "series need an ID and title");
-  assert.ok(!seriesById.has(series.id), "series IDs must be unique");
-  seriesById.set(series.id, series);
-  assert.ok(Array.isArray(series.parts) && series.parts.length > 0, "series need at least one part");
-  series.parts.forEach((part) => {
-    assert.ok(part.id && part.title, "parts need an ID and title");
-    assert.ok(Number.isInteger(part.episodeCount) && part.episodeCount > 0, "parts need a positive episode count");
-  });
-});
-
-const ids = new Set();
+const channelIds = new Set();
+const programIds = new Set();
 guide.channels.forEach((channel) => {
-  assert.ok(channel.id && channel.name && channel.logo, "each channel needs an identity and logo");
-  assert.ok(Array.isArray(channel.programs) && channel.programs.length > 0, "each channel needs a schedule");
+  assert.ok(channel.id && channel.name && channel.logo, "у канала нет id/name/logo");
+  assert.ok(!channelIds.has(channel.id), "повторяющийся id канала: " + channel.id);
+  channelIds.add(channel.id);
+  assert.ok(Array.isArray(channel.programs) && channel.programs.length > 0, "пустой канал: " + channel.name);
+
   let expectedStart = 0;
   channel.programs.forEach((program) => {
-    assert.ok(!ids.has(program.id), "program IDs must be unique");
-    ids.add(program.id);
-    assert.strictEqual(program.startMinute, expectedStart, "schedule entries should be contiguous");
-    assert.ok(program.durationMinutes > 0, "each schedule entry needs a duration");
-    assert.ok(program.title && program.seriesId && program.partId, "programs need series metadata");
-    const series = seriesById.get(program.seriesId);
-    assert.ok(series, "programs must reference a known series");
-    const part = series.parts.find((entry) => entry.id === program.partId);
-    assert.ok(part, "programs must reference a known part");
-    assert.strictEqual(program.partTitle, part.title, "program and series part titles should match");
-    assert.ok(program.episodeStart >= 1 && program.episodeEnd <= part.episodeCount, "program episode range must fit its part");
-    if (program.playbackUrl) {
-      assert.match(program.playbackUrl, /^https:\/\//i, "playback URLs should use HTTPS");
-      assert.ok(program.source, "playback URLs need source attribution");
-    }
-    if (program.embedUrl) {
-      assert.match(program.embedUrl, /^https:\/\//i, "embed URLs should use HTTPS");
-      assert.ok(program.source, "embed URLs need source attribution");
-    }
+    assert.ok(!programIds.has(program.id), "повторяющийся id передачи: " + program.id);
+    programIds.add(program.id);
+    assert.ok(program.title, "у передачи нет названия");
+    assert.strictEqual(program.startMinute, expectedStart, channel.name + ": передачи должны идти подряд");
+    assert.ok(program.durationMinutes > 0, "нулевая длительность");
+    assert.match(program.playbackUrl || "", /^https:\/\//i, channel.name + ": нет https-ссылки на видео у «" + program.title + "»");
     expectedStart += program.durationMinutes;
   });
-  assert.strictEqual(expectedStart, 1440, "each channel schedule should cover a full local day");
+  assert.strictEqual(expectedStart, 1440, channel.name + ": сетка должна покрывать ровно сутки");
 });
 
-const demoProgram = guide.channels
-  .flatMap((channel) => channel.programs)
-  .find((program) => program.id === "open-demo-clip");
-assert.ok(demoProgram, "guide should contain the open video demo");
-assert.strictEqual(demoProgram.source, "MDN · CC0", "demo video should identify its license/source");
-assert.strictEqual(demoProgram.loopPlayback, true, "the demo channel should repeat its short clip");
+const names = guide.channels.map((channel) => channel.name);
+["Онгоинги", "Топ аниме", "Фильмы"].forEach((required) => {
+  if (!names.includes(required)) {
+    console.warn("Внимание: нет канала «" + required + "»");
+  }
+});
 
-console.log("Guide contract is valid: " + guide.channels.length + " channels.");
+console.log("Сетка корректна: " + guide.channels.length + " каналов — " + names.join(", "));

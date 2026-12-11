@@ -842,6 +842,12 @@ dialog::backdrop {
   background: #050507;
 }
 
+/* Без этого правила пустой iframe лежал поверх <video> и закрывал картинку. */
+.live-video.is-hidden,
+.live-embed.is-hidden {
+  display: none;
+}
+
 .live-art {
   position: absolute;
   inset: 0;
