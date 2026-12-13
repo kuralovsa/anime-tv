@@ -1,0 +1,537 @@
+[
+  {
+    "id": "kinogo",
+    "name": "Кино · Kinogo",
+    "logo": "К",
+    "glyph": "К",
+    "accent": "#efa98a",
+    "background": "linear-gradient(145deg, #50352f, #201824)",
+    "blocks": [
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93411",
+            "title": "Бомба ярости",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93411",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "90825",
+            "title": "Майк Эппс: Питая иллюзии",
+            "genre": "документальный · комедия",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90825",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "88004",
+            "title": "Как проиграть конкурс популярности",
+            "genre": "комедия · мелодрама",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/88004",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "88956",
+            "title": "Святые дни",
+            "genre": "драма · комедия · приключения",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/88956",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87373",
+            "title": "Господа",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87373",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87121",
+            "title": "Договор дороже денег",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87121",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "90838",
+            "title": "Волшебная карусель обезьянки",
+            "genre": "детектив · драма · комедия · триллер · ужасы · фантастика",
+            "year": 2024,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90838",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 90,
+          "program": {
+            "id": "94858",
+            "title": "Мой ковбой на Рождество",
+            "genre": "мелодрама",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/posts/2026-12/1797056464-bdaa844b75_9e74i.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/94858",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "95142",
+            "title": "Соңыра",
+            "genre": "драма",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/95142",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93425",
+            "title": "Эйдолон",
+            "genre": "боевик · драма · криминал · триллер · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93425",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87151",
+            "title": "Скоростной поезд",
+            "genre": "боевик · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87151",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "92709",
+            "title": "Последние ассасины",
+            "genre": "боевик · фантастика",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/92709",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93454",
+            "title": "Проклятые воды",
+            "genre": "боевик · приключения · триллер · ужасы · фэнтези",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93454",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93424",
+            "title": "Огненный вихрь",
+            "genre": "боевик",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93424",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 50,
+          "program": {
+            "id": "90349",
+            "title": "Охранник из спецназа",
+            "genre": "боевик · комедия · триллер",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90349",
+            "source": "Kinogo"
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "kinogo-action",
+    "name": "Кино · Боевики",
+    "logo": "Б",
+    "glyph": "Б",
+    "accent": "#ff986d",
+    "background": "linear-gradient(145deg, #362c43, #1c1729)",
+    "blocks": [
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93425",
+            "title": "Эйдолон",
+            "genre": "боевик · драма · криминал · триллер · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93425",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87151",
+            "title": "Скоростной поезд",
+            "genre": "боевик · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87151",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "92709",
+            "title": "Последние ассасины",
+            "genre": "боевик · фантастика",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/92709",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93454",
+            "title": "Проклятые воды",
+            "genre": "боевик · приключения · триллер · ужасы · фэнтези",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93454",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93424",
+            "title": "Огненный вихрь",
+            "genre": "боевик",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93424",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "90349",
+            "title": "Охранник из спецназа",
+            "genre": "боевик · комедия · триллер",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90349",
+            "source": "Kinogo"
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "kinogo-comedy",
+    "name": "Кино · Комедии",
+    "logo": "К",
+    "glyph": "К",
+    "accent": "#ffd477",
+    "background": "linear-gradient(145deg, #362c43, #1c1729)",
+    "blocks": [
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "92936",
+            "title": "Это наш город",
+            "genre": "комедия",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/92936",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "94418",
+            "title": "Майк Тайсон: Возвращение Майка",
+            "genre": "комедия",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/94418",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93411",
+            "title": "Бомба ярости",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93411",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "90825",
+            "title": "Майк Эппс: Питая иллюзии",
+            "genre": "документальный · комедия",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90825",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "88004",
+            "title": "Как проиграть конкурс популярности",
+            "genre": "комедия · мелодрама",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/88004",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "88956",
+            "title": "Святые дни",
+            "genre": "драма · комедия · приключения",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/88956",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87373",
+            "title": "Господа",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87373",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87121",
+            "title": "Договор дороже денег",
+            "genre": "комедия",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87121",
+            "source": "Kinogo"
+          }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "kinogo-sci-fi",
+    "name": "Кино · Фантастика",
+    "logo": "Ф",
+    "glyph": "Ф",
+    "accent": "#79c7ff",
+    "background": "linear-gradient(145deg, #362c43, #1c1729)",
+    "blocks": [
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "93425",
+            "title": "Эйдолон",
+            "genre": "боевик · драма · криминал · триллер · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/93425",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "87151",
+            "title": "Скоростной поезд",
+            "genre": "боевик · фантастика",
+            "year": 2025,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/87151",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "92709",
+            "title": "Последние ассасины",
+            "genre": "боевик · фантастика",
+            "year": 2026,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/92709",
+            "source": "Kinogo"
+          }
+        }
+      ],
+      [
+        {
+          "durationMinutes": 100,
+          "program": {
+            "id": "90838",
+            "title": "Волшебная карусель обезьянки",
+            "genre": "детектив · драма · комедия · триллер · ужасы · фантастика",
+            "year": 2024,
+            "ageRating": "",
+            "posterUrl": "https://start.kinogo.tm/uploads/noposter.jpg",
+            "embedUrl": "https://api.datavex.ws/embed/movie/90838",
+            "source": "Kinogo"
+          }
+        }
+      ]
+    ]
+  }
+]

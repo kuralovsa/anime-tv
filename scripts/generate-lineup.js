@@ -18,7 +18,8 @@ const API_BASE = (process.env.ANILIBERTY_API || "https://www.aniliberty.top/api/
 const SITE_URL = process.env.ANILIBERTY_SITE || "https://www.aniliberty.top";
 const YUMMY_SITE_URL = "https://old.yummy-ani.me";
 const YUMMY_REGION = (process.env.YUMMYANIME_REGION || "").trim().toUpperCase() || "KZ";
-const YUMMY_PLAYERS = new Set(["kodikplayer.com", "player.aksor.tv"]);
+// Kodik's embedded storage frame currently fails certificate validation on webOS.
+const YUMMY_PLAYERS = new Set(["player.aksor.tv"]);
 const YUMMY_SERIES_CHANNELS = [
   { id: "yummyanime-naruto", name: "Наруто", logo: "忍", accent: "#ff9b54",
     background: "linear-gradient(145deg, #653818, #251912)", releases: [111, 119] },

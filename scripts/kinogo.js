@@ -1,5 +1,7 @@
 "use strict";
 
+const fallbackChannels = require("../public/kinogo-fallback.json");
+
 const SITE = "https://start.kinogo.tm";
 const PLAYER = "https://api.datavex.ws";
 const PAGE_COUNT = 3;
@@ -131,11 +133,18 @@ async function kinogoChannels(allowAdult) {
   const general = await collect("filmy", 12);
   const mixed = new Map([...general, ...channels.flatMap(channel => channel.blocks)]
     .map(block => [block[0].program.id, block]));
-  return [{
+  const current = [{
     id: "kinogo", name: "Кино · Kinogo", logo: "К", glyph: "К", accent: "#efa98a",
     background: "linear-gradient(145deg, #50352f, #201824)",
     blocks: Array.from(mixed.values()).slice(0, 20)
   }, ...channels];
+  return current.map((channel) => {
+    if (channel.blocks.length) return channel;
+    const fallback = fallbackChannels.find((item) => item.id === channel.id);
+    if (!fallback) return channel;
+    console.warn("  ! " + channel.name + ": сайт недоступен, использую запасную подборку");
+    return fallback;
+  });
 }
 
 module.exports = { kinogoChannels };

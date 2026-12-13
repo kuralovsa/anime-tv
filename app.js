@@ -289,6 +289,15 @@
     }
   }
 
+  function isKodikEmbedOnWebOS(url) {
+    return (window.PalmSystem || /web[o0]s/i.test(window.navigator.userAgent)) &&
+      isEmbedUrl(url) && new URL(url).origin === kodikOrigin;
+  }
+
+  function canPlayEmbed(url) {
+    return isEmbedUrl(url) && !isKodikEmbedOnWebOS(url);
+  }
+
   function stopLiveEmbed() {
     liveEmbedSession = null;
     liveEmbed.removeAttribute("src");
@@ -359,7 +368,7 @@
       return;
     }
 
-    if (isEmbedUrl(program.embedUrl)) {
+    if (canPlayEmbed(program.embedUrl)) {
       if (!liveEmbedSession || liveEmbedSession.url !== program.embedUrl) {
         openLiveEmbed(program.embedUrl);
       } else {
@@ -372,7 +381,9 @@
     }
 
     if (!isPlaybackUrl(program.playbackUrl)) {
-      setLiveStatus("Для этой передачи пока не добавлена разрешённая ссылка на видео.");
+      setLiveStatus(isKodikEmbedOnWebOS(program.embedUrl)
+        ? "Телевизор не доверяет сертификату плеера этой передачи."
+        : "Для этой передачи пока не добавлена разрешённая ссылка на видео.");
       return;
     }
 
@@ -437,7 +448,7 @@
       document.getElementById("live-backdrop").removeAttribute("src");
     }
 
-    if (isEmbedUrl(program.embedUrl)) {
+    if (canPlayEmbed(program.embedUrl)) {
       liveVideo.classList.add("is-hidden");
       document.getElementById("live-play-button").textContent = "▶ Открыть плеер";
     } else if (isPlaybackUrl(program.playbackUrl)) {
@@ -474,6 +485,15 @@
       }
       var bundled = window.ANIME_TV_LINEUP;
       if (bundled && bundled.generatedAt && Array.isArray(bundled.channels)) {
+        var installedById = new Map(bundled.channels.map(function (channel) { return [channel.id, channel]; }));
+        result.channels = result.channels.map(function (channel) {
+          var installed = installedById.get(channel.id);
+          return installed && (channel.programs || []).some(function (program) {
+            return isKodikEmbedOnWebOS(program.embedUrl);
+          }) && !(installed.programs || []).some(function (program) {
+            return isKodikEmbedOnWebOS(program.embedUrl);
+          }) ? installed : channel;
+        });
         var publishedIds = new Set(result.channels.map(function (channel) { return channel.id; }));
         result.channels = result.channels.concat(bundled.channels.filter(function (channel) {
           return !publishedIds.has(channel.id);
@@ -542,7 +562,7 @@
     var available = liveChannels.filter(function (channel) {
       var slot = getLiveSlot(channel, now);
       var program = slot && channel.programs[slot.index];
-      return program && (isPlaybackUrl(program.playbackUrl) || isEmbedUrl(program.embedUrl));
+      return program && (isPlaybackUrl(program.playbackUrl) || canPlayEmbed(program.embedUrl));
     });
     var channel = available.find(function (item) { return item.id === channelId; }) || available[0];
     if (channel) {
