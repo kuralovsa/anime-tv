@@ -39,7 +39,7 @@
               <div class="live-screen" id="live-screen">
                 <div class="live-focus-anchor" id="live-focus-anchor" tabindex="-1" aria-label="Прямой эфир"></div>
                 <video class="live-video" id="live-video" playsinline></video>
-                <iframe class="live-embed is-hidden" id="live-embed" title="Плеер передачи" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen tabindex="0"></iframe>
+                <iframe class="live-embed is-hidden" id="live-embed" title="Плеер передачи" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen tabindex="-1"></iframe>
                 <div class="live-art" aria-hidden="true">
                   <img class="live-backdrop" id="live-backdrop" alt="">
                   <div class="live-art-orbit"></div>
@@ -210,7 +210,7 @@
         <p id="player-title">Воспроизведение</p>
         <button class="button button-quiet" id="player-next-button" type="button" aria-label="Следующая серия или часть">Следующая →</button>
       </div>
-      <video id="video-player" controls playsinline></video>
+      <video id="video-player" controls playsinline tabindex="0"></video>
       <p class="player-help">Управление: кнопки навигации и OK на пульте. Для выхода нажмите Назад.</p>
     </dialog>
 

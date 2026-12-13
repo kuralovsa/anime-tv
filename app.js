@@ -111,6 +111,13 @@
   var fullscreenKey = "anime-tv-fullscreen-on-launch";
   var autoplaySetting = document.getElementById("autoplay-setting");
   var menuSection = "home";
+  var topbar = document.querySelector(".topbar");
+  var pageContent = document.querySelector("main");
+  var focusBeforeDock = null;
+  var libraryOpener = null;
+  var libraryFocusRows = null;
+  var verticalFocusTarget = null;
+  var verticalFocusX = 0;
   var liveDockDismissed = false;
   var resumeAfterLibrary = false;
 
@@ -380,7 +387,9 @@
         liveEmbedSession.seekPending = true;
         seekLiveEmbed();
         sendEmbedCommand("play");
-        liveEmbed.focus();
+        if (isLiveFullscreen() && liveEmbedSession.origin === datavexOrigin && !liveEmbedSession.playing) {
+          liveEmbed.focus();
+        }
       }
       return;
     }
@@ -724,11 +733,12 @@
       var title = document.createElement("strong");
       button.type = "button";
       button.className = "tv-library-card";
+      button.dataset.animeId = item.id;
       detail.textContent = "Серия " + progress[item.id].episode;
       title.textContent = item.title;
       button.appendChild(detail);
       button.appendChild(title);
-      button.addEventListener("click", function () { openDetails(item); });
+      button.addEventListener("click", function () { openDetails(item, button); });
       row.appendChild(button);
     });
     document.getElementById("home-continue-section").hidden = !row.children.length;
@@ -738,7 +748,8 @@
     var grid = document.getElementById("channel-grid");
     var clock = new Date();
     // Сетка перерисовывается раз в минуту — запоминаем, какая карточка была в фокусе.
-    var focusedIndex = Array.prototype.indexOf.call(grid.children, document.activeElement);
+    var focusedCard = grid.contains(document.activeElement) ? document.activeElement : null;
+    var dockReturnCard = grid.contains(focusBeforeDock) ? focusBeforeDock : null;
     grid.innerHTML = "";
     liveChannels.forEach(function (channel) {
       if (menuSection === "cinema" && !isCinemaChannel(channel)) {
@@ -751,6 +762,7 @@
       var card = document.createElement("button");
       card.type = "button";
       card.className = "channel-card";
+      card.dataset.channelId = channel.id;
       card.style.setProperty("--channel-accent", channel.accent || "#bd8cff");
       card.setAttribute("aria-label", channel.name + (now ? ", сейчас: " + now.title : "") + ", открыть эфир");
       card.innerHTML =
@@ -773,8 +785,16 @@
       card.addEventListener("click", function () { startLive(channel.id); });
       grid.appendChild(card);
     });
-    if (focusedIndex >= 0 && grid.children[focusedIndex]) {
-      grid.children[focusedIndex].focus();
+    function updatedCard(previous) {
+      return Array.prototype.find.call(grid.children, function (card) {
+        return card.dataset.channelId === previous.dataset.channelId;
+      });
+    }
+    if (focusedCard) {
+      focusControl(updatedCard(focusedCard) || document.querySelector(".nav-link.active"));
+    }
+    if (dockReturnCard) {
+      focusBeforeDock = updatedCard(dockReturnCard) || null;
     }
   }
 
@@ -948,6 +968,9 @@
   }
 
   function renderCards() {
+    libraryFocusRows = null;
+    var focusedIndex = Array.prototype.indexOf.call(grid.children, document.activeElement);
+    var focusedAnime = focusedIndex >= 0 ? document.activeElement.dataset.animeId : "";
     var query = searchInput.value.trim().toLowerCase();
     var favoritesOnly = document.querySelector(".nav-link.active").getAttribute("data-section") === "favorites";
     var visible = anime.filter(function (item) {
@@ -963,6 +986,7 @@
       var card = document.createElement("button");
       card.type = "button";
       card.className = "anime-card";
+      card.dataset.animeId = item.id;
       card.setAttribute("aria-label", item.title + ", " + item.genre + ", открыть");
       card.style.setProperty("--art-background", item.background);
       card.innerHTML =
@@ -975,15 +999,25 @@
       card.querySelector(".favorite-mark").textContent = isFavorite(item.id) ? "♥" : "";
       card.querySelector(".card-meta").textContent = item.genre + "  ·  " + item.year + "  ·  " + getSeriesSummary(item);
       card.addEventListener("click", function () {
-        openDetails(item);
+        openDetails(item, card);
       });
       cards.appendChild(card);
     });
     grid.appendChild(cards);
     emptyState.hidden = visible.length > 0;
+    if (focusedIndex >= 0) {
+      var updatedIndex = visible.findIndex(function (item) { return item.id === focusedAnime; });
+      focusControl(grid.children[updatedIndex < 0 ? Math.min(focusedIndex, visible.length - 1) : updatedIndex] ||
+        document.querySelector(".filter-chip.selected"));
+    }
   }
 
-  function openDetails(item) {
+  function openDetails(item, opener) {
+    libraryOpener = {
+      element: opener,
+      container: opener.parentElement,
+      index: Array.prototype.indexOf.call(opener.parentElement.children, opener)
+    };
     suspendLiveForLibrary();
     var art = document.getElementById("detail-art");
     art.style.setProperty("--art-background", item.background);
@@ -996,9 +1030,7 @@
     document.getElementById("detail-status").textContent = "";
     updateFavoriteButton();
     detailDialog.showModal();
-    window.setTimeout(function () {
-      document.getElementById("marathon-button").focus();
-    }, 0);
+    focusControl(document.getElementById("marathon-button"));
   }
 
   function prepareEpisodeSelection(item, partIndex, episode) {
@@ -1194,6 +1226,7 @@
     document.getElementById("player-title").textContent = title;
     if (!playerDialog.open) {
       playerDialog.showModal();
+      focusControl(document.getElementById("player-back-button"));
     }
     playEpisodeSource(url, title);
     return true;
@@ -1207,6 +1240,7 @@
   }
 
   function playRandomFavorite() {
+    libraryFocusRows = null;
     var status = document.getElementById("random-favorite-status");
     var favoriteIds = new Set(readList("anime-tv-favorites"));
     var sources = readVideoSources();
@@ -1235,6 +1269,7 @@
     var chosen = candidates[Math.floor(Math.random() * candidates.length)];
     var episode = chosen.episodes[Math.floor(Math.random() * chosen.episodes.length)];
     status.textContent = "";
+    libraryOpener = { element: document.getElementById("random-favorite-button") };
     prepareEpisodeSelection(chosen.item, episode.part, episode.number);
     playSelectedEpisode(episode.part, episode.number, "");
   }
@@ -1318,18 +1353,130 @@
   }
 
   function getFocusableElements(container) {
-    var selector = "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
-    return Array.prototype.slice.call((container || document).querySelectorAll(selector))
+    var selector = "button, a[href], input, select, textarea, [tabindex]";
+    return Array.prototype.slice.call(container.querySelectorAll(selector))
       .filter(function (element) {
-        return element.getClientRects().length > 0 && !element.disabled;
+        return isFocusable(element) &&
+          (container !== pageContent || !liveDialog.classList.contains("live-docked") || !liveDialog.contains(element));
       });
   }
 
-  function focusFirst(container) {
-    var elements = getFocusableElements(container);
-    if (elements.length) {
-      elements[0].focus();
+  function isFocusable(element) {
+    return element && element.tabIndex >= 0 && !element.disabled &&
+      element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
+  }
+
+  function focusControl(element) {
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function getFocusRows(container) {
+    var library = container === pageContent && (menuSection === "catalog" || menuSection === "favorites");
+    if (library && libraryFocusRows) {
+      return libraryFocusRows;
     }
+
+    var controls = getFocusableElements(container).map(function (element) {
+      var rect = element.getBoundingClientRect();
+      return { element: element, x: window.scrollX + rect.left + rect.width / 2, y: rect.top + rect.height / 2, height: rect.height };
+    }).sort(function (a, b) { return a.y - b.y; });
+
+    var rows = [];
+    controls.forEach(function (control) {
+      var row = rows[rows.length - 1];
+      if (!row || control.y - row[0].y >= Math.min(row[0].height, control.height) / 2) {
+        rows.push([control]);
+      } else {
+        row.push(control);
+      }
+    });
+    if (library) {
+      libraryFocusRows = rows;
+    }
+    return rows;
+  }
+
+  function closestInRow(row, x) {
+    return row.reduce(function (closest, control) {
+      return Math.abs(control.x - x) < Math.abs(closest.x - x) ? control : closest;
+    }).element;
+  }
+
+  function moveRemoteFocus(current, direction, dialog) {
+    var docked = !dialog && liveDialog.classList.contains("live-docked");
+    var dockFocused = docked && liveDialog.contains(current);
+    var area = dialog || (dockFocused ? liveDialog : topbar.contains(current) ? topbar : pageContent);
+    var rows = getFocusRows(area);
+    var rowIndex = rows.findIndex(function (row) {
+      return row.some(function (control) { return control.element === current; });
+    });
+    if (rowIndex === -1) {
+      var initial = dialog ? rows[0] && rows[0][0].element : document.querySelector(".nav-link.active");
+      if (initial) {
+        focusControl(initial);
+      }
+      return;
+    }
+
+    var row = rows[rowIndex];
+    var next;
+    var horizontal = direction === "ArrowLeft" || direction === "ArrowRight";
+    if (horizontal) {
+      verticalFocusTarget = null;
+      var step = direction === "ArrowLeft" ? -1 : 1;
+      row.sort(function (a, b) { return a.x - b.x; });
+      var index = row.findIndex(function (control) { return control.element === current; });
+      var neighbor = row[index + step];
+      var menuNeighbor = step < 0 ? current.previousElementSibling : current.nextElementSibling;
+      if (current.matches(".nav-link") && menuNeighbor && menuNeighbor.matches(".nav-link")) {
+        next = menuNeighbor;
+      } else if (neighbor) {
+        next = neighbor.element;
+      } else if (step > 0 && area === topbar && docked) {
+        focusBeforeDock = current;
+        next = document.getElementById("live-dock-expand");
+      }
+    } else {
+      var down = direction === "ArrowDown";
+      if (verticalFocusTarget !== current) {
+        verticalFocusX = row.find(function (control) { return control.element === current; }).x;
+      }
+      var adjacent = rows[rowIndex + (down ? 1 : -1)];
+      if (adjacent) {
+        next = closestInRow(adjacent, verticalFocusX);
+      } else if (area === topbar && down) {
+        var firstPageRow = getFocusRows(pageContent)[0];
+        next = firstPageRow && closestInRow(firstPageRow, verticalFocusX);
+      } else if (area === pageContent && !down) {
+        next = document.querySelector(".nav-link.active");
+      } else if (area === pageContent && down && docked) {
+        focusBeforeDock = current;
+        next = document.getElementById("live-dock-expand");
+      } else if (dockFocused && !down) {
+        next = isFocusable(focusBeforeDock) ? focusBeforeDock : document.querySelector(".nav-link.active");
+      }
+      verticalFocusTarget = next || current;
+    }
+    if (next) {
+      focusControl(next);
+    }
+  }
+
+  function finishLibraryNavigation() {
+    restoreLiveAfterLibrary();
+    if (detailDialog.open || playerDialog.open || !libraryOpener) {
+      return;
+    }
+    var opener = libraryOpener;
+    libraryOpener = null;
+    if (!isFocusable(opener.element) && opener.container) {
+      var replacement = Array.prototype.find.call(opener.container.children, function (card) {
+        return card.dataset.animeId === opener.element.dataset.animeId;
+      });
+      opener.element = replacement || opener.container.children[Math.min(opener.index, opener.container.children.length - 1)];
+    }
+    focusControl(isFocusable(opener.element) ? opener.element : document.querySelector(".nav-link.active"));
   }
 
   function selectMenuSection(section) {
@@ -1400,10 +1547,10 @@
     }
   });
   detailDialog.addEventListener("close", function () {
-    restoreLiveAfterLibrary();
     renderHomeHistory();
+    finishLibraryNavigation();
   });
-  playerDialog.addEventListener("close", restoreLiveAfterLibrary);
+  playerDialog.addEventListener("close", finishLibraryNavigation);
   document.getElementById("live-previous-button").addEventListener("click", function () {
     changeChannel(-1);
   });
@@ -1417,6 +1564,7 @@
     }
   });
   liveFocusAnchor.addEventListener("click", showLiveControls);
+  window.addEventListener("resize", function () { libraryFocusRows = null; });
   document.getElementById("save-url-button").addEventListener("click", function () {
     if (saveVideoSource()) {
       renderCards();
@@ -1554,7 +1702,9 @@
 
   document.querySelectorAll(".nav-link").forEach(function (button) {
     button.addEventListener("click", function () {
+      focusBeforeDock = null;
       selectMenuSection(button.dataset.section);
+      focusControl(button);
     });
   });
 
@@ -1666,48 +1816,15 @@
     if (!directionPressed) {
       return;
     }
-    if (event.target.matches("video, select, textarea") || (event.target.matches("input") && (key === "ArrowLeft" || key === "ArrowRight"))) {
-      return;
-    }
-
     var current = document.activeElement;
-    var focusableElements = getFocusableElements(activeDialog);
-    if (!focusableElements.length) {
+    var horizontal = key === "ArrowLeft" || key === "ArrowRight";
+    if (horizontal && (current === videoPlayer || (current === searchInput &&
+        (key === "ArrowLeft" ? searchInput.selectionEnd > 0 : searchInput.selectionStart < searchInput.value.length)) ||
+        (current.matches("input[type='url'], textarea") && current.value))) {
       return;
     }
-    if (!current || current === document.body || !focusableElements.includes(current)) {
-      event.preventDefault();
-      focusFirst(activeDialog);
-      return;
-    }
-
-    var currentRect = current.getBoundingClientRect();
-    var candidates = focusableElements.filter(function (element) { return element !== current; });
-    var direction = key.replace("Arrow", "").toLowerCase();
-    var best = null;
-    var bestScore = Infinity;
-
-    candidates.forEach(function (candidate) {
-      var rect = candidate.getBoundingClientRect();
-      var dx = rect.left + rect.width / 2 - (currentRect.left + currentRect.width / 2);
-      var dy = rect.top + rect.height / 2 - (currentRect.top + currentRect.height / 2);
-      var forward = direction === "left" ? dx < -2 : direction === "right" ? dx > 2 : direction === "up" ? dy < -2 : dy > 2;
-      if (!forward) {
-        return;
-      }
-      var primary = direction === "left" || direction === "right" ? Math.abs(dx) : Math.abs(dy);
-      var secondary = direction === "left" || direction === "right" ? Math.abs(dy) : Math.abs(dx);
-      var score = primary + secondary * 1.65;
-      if (score < bestScore) {
-        best = candidate;
-        bestScore = score;
-      }
-    });
-
-    if (best) {
-      event.preventDefault();
-      best.focus();
-    }
+    event.preventDefault();
+    moveRemoteFocus(current, key, activeDialog);
   });
 
   try {

@@ -44,7 +44,9 @@ button {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+video[controls]:focus-visible {
   outline: 3px solid var(--accent-light);
   outline-offset: 4px;
 }
@@ -657,7 +659,7 @@ dialog::backdrop {
 
 .detail-dialog {
   width: 760px;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .dialog-close-form {
@@ -1490,7 +1492,16 @@ body.tv-fullscreen {
 }
 
 .tv-live-docked main {
-  padding-bottom: min(23vw, 225px);
+  padding-bottom: min(25vw, 250px);
+}
+
+.tv-live-docked main button:not(.live-dialog button),
+.tv-live-docked main input {
+  scroll-margin-bottom: min(25vw, 250px);
+}
+
+.live-dialog.live-docked .live-embed {
+  pointer-events: none;
 }
 
 .live-dialog.live-docked:not(.live-fullscreen) {
