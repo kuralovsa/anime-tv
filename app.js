@@ -104,6 +104,127 @@
   var liveOverlayTimer = null;
   var liveErrorStreak = 0;
 
+  var liveSource = null;
+
+  function isHlsUrl(url) {
+    return typeof url === "string" && /\.m3u8(\?.*)?$/i.test(url);
+  }
+
+  function stopLiveSource() {
+    var source = liveSource;
+    liveSource = null;
+    if (source && source.hls) {
+      source.hls.destroy();
+    }
+    liveVideo.pause();
+    liveVideo.removeAttribute("src");
+    liveVideo.load();
+  }
+
+  function supportsHlsJs() {
+    return window.Hls && window.Hls.isSupported();
+  }
+
+  function playLiveVideo(source) {
+    var result = liveVideo.play();
+    if (result && typeof result.catch === "function") {
+      result.catch(function (error) {
+        if (liveSource === source && !source.failed && error.name === "NotAllowedError") {
+          setLiveStatus("Нажмите «Смотреть», чтобы запустить эфир.");
+        }
+      });
+    }
+  }
+
+  function reportLiveError(source, reason) {
+    if (!liveDialog.open || liveSource !== source || source.failed) {
+      return;
+    }
+    source.failed = true;
+    document.getElementById("live-screen").classList.remove("has-video");
+    document.getElementById("live-play-button").textContent = "▶ Смотреть";
+    var message = "Не удалось воспроизвести поток (" + reason + ").";
+    liveErrorStreak += 1;
+    if (liveErrorStreak > 3 || livePrograms.length < 2) {
+      setLiveStatus(message);
+      return;
+    }
+    setLiveStatus(message + " Включаю следующую передачу…");
+    window.setTimeout(function () {
+      if (liveDialog.open && liveSource === source) {
+        advanceLiveProgram();
+      }
+    }, 1500);
+  }
+
+  function attachHlsJs(source) {
+    source.ready = false;
+    source.triedHlsJs = true;
+    var hls = new window.Hls();
+    source.hls = hls;
+    hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+      if (liveSource === source && source.hls === hls && !source.failed) {
+        source.ready = true;
+        playLiveVideo(source);
+      }
+    });
+    hls.on(window.Hls.Events.ERROR, function (_event, data) {
+      if (liveSource !== source || source.hls !== hls || source.failed || !data || !data.fatal) {
+        return;
+      }
+      if (source.nativeHls && !source.triedNative) {
+        source.hls = null;
+        hls.destroy();
+        attachNativeVideo(source);
+      } else {
+        reportLiveError(source, "HLS: " + (data.details || data.type));
+      }
+    });
+    liveVideo.removeAttribute("src");
+    liveVideo.load();
+    hls.attachMedia(liveVideo);
+    hls.loadSource(source.url);
+    playLiveVideo(source);
+  }
+
+  function attachNativeVideo(source) {
+    source.triedNative = true;
+    source.ready = true;
+    liveVideo.src = source.url;
+    playLiveVideo(source);
+  }
+
+  function attachLiveSource(url) {
+    if (liveSource && liveSource.url === url && !liveSource.failed) {
+      if (liveSource.ready) {
+        playLiveVideo(liveSource);
+      }
+      return;
+    }
+
+    stopLiveSource();
+    var webOS = window.PalmSystem || /web[o0]s/i.test(window.navigator.userAgent);
+    var source = {
+      url: url,
+      nativeHls: webOS || liveVideo.canPlayType("application/vnd.apple.mpegurl") ||
+        liveVideo.canPlayType("application/x-mpegURL"),
+      hls: null,
+      triedHlsJs: false,
+      triedNative: false,
+      ready: false,
+      failed: false
+    };
+    liveSource = source;
+    liveVideo.classList.remove("is-hidden");
+    setLiveStatus("Загрузка потока…");
+
+    if (isHlsUrl(url) && (webOS || !source.nativeHls) && supportsHlsJs()) {
+      attachHlsJs(source);
+      return;
+    }
+    attachNativeVideo(source);
+  }
+
   function getAnime(id) {
     return anime.find(function (item) { return item.id === id; }) || anime[0];
   }
@@ -186,9 +307,7 @@
     }
 
     if (isEmbedUrl(program.embedUrl)) {
-      liveVideo.pause();
-      liveVideo.removeAttribute("src");
-      liveVideo.load();
+      stopLiveSource();
       liveVideo.classList.add("is-hidden");
       liveEmbed.classList.remove("is-hidden");
       document.getElementById("live-screen").classList.add("has-embed");
@@ -207,17 +326,7 @@
     }
 
     stopLiveEmbed();
-    liveVideo.classList.remove("is-hidden");
-    if (liveVideo.getAttribute("src") !== program.playbackUrl) {
-      liveVideo.src = program.playbackUrl;
-      liveVideo.load();
-    }
-    var result = liveVideo.play();
-    if (result && typeof result.catch === "function") {
-      result.catch(function () {
-        setLiveStatus("Нажмите «Смотреть», чтобы запустить эфир.");
-      });
-    }
+    attachLiveSource(program.playbackUrl);
   }
 
   function seekToLivePosition() {
@@ -238,6 +347,7 @@
     var posterImage = document.getElementById("live-poster-image");
     var episodeLabel = getEpisodeLabel(program);
     var channel = getChannel(currentChannelIndex);
+    stopLiveSource();
     stopLiveEmbed();
     document.getElementById("live-screen").classList.remove("has-video");
     liveVideo.classList.remove("is-hidden");
@@ -268,21 +378,11 @@
     }
 
     if (isEmbedUrl(program.embedUrl)) {
-      liveVideo.pause();
-      liveVideo.removeAttribute("src");
-      liveVideo.load();
       liveVideo.classList.add("is-hidden");
       document.getElementById("live-play-button").textContent = "▶ Открыть плеер";
     } else if (isPlaybackUrl(program.playbackUrl)) {
-      if (liveVideo.getAttribute("src") !== program.playbackUrl) {
-        liveVideo.src = program.playbackUrl;
-        liveVideo.load();
-      }
-      document.getElementById("live-play-button").textContent = liveVideo.paused ? "▶ Смотреть" : "Ⅱ Пауза";
+      document.getElementById("live-play-button").textContent = "▶ Смотреть";
     } else {
-      liveVideo.pause();
-      liveVideo.removeAttribute("src");
-      liveVideo.load();
       document.getElementById("live-play-button").textContent = "Видео не подключено";
     }
     document.getElementById("live-lower-third").classList.remove("is-hidden");
@@ -447,9 +547,7 @@
       window.clearTimeout(liveOverlayTimer);
       liveOverlayTimer = null;
     }
-    liveVideo.pause();
-    liveVideo.removeAttribute("src");
-    liveVideo.load();
+    stopLiveSource();
     stopLiveEmbed();
     liveSeekOffsetSeconds = 0;
     document.getElementById("live-screen").classList.remove("has-video");
@@ -810,23 +908,15 @@
     }
   });
   liveVideo.addEventListener("error", function () {
-    document.getElementById("live-screen").classList.remove("has-video");
-    if (!liveDialog.open || !liveVideo.getAttribute("src")) {
+    var source = liveSource;
+    if (!liveDialog.open || !source || source.hls || source.failed || !liveVideo.error) {
       return;
     }
-    var code = liveVideo.error ? liveVideo.error.code : 0;
-    liveErrorStreak += 1;
-    // Битая ссылка не должна останавливать эфир: пробуем следующую передачу (не более трёх подряд).
-    if (liveErrorStreak <= 3 && livePrograms.length > 1) {
-      setLiveStatus("Не удалось воспроизвести передачу (код " + code + "). Включаю следующую…");
-      window.setTimeout(function () {
-        if (liveDialog.open && liveVideo.error) {
-          advanceLiveProgram();
-        }
-      }, 1500);
-    } else {
-      setLiveStatus("Не удалось воспроизвести источник этой передачи (код " + code + ").");
+    if (!source.triedHlsJs && isHlsUrl(source.url) && supportsHlsJs()) {
+      attachHlsJs(source);
+      return;
     }
+    reportLiveError(source, "код " + liveVideo.error.code);
   });
   liveVideo.addEventListener("ended", function () {
     if (liveDialog.open) {
