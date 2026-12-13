@@ -1045,12 +1045,6 @@ dialog::backdrop {
   transition: opacity 400ms ease, transform 400ms ease;
 }
 
-.live-lower-third.is-hidden {
-  opacity: 0;
-  transform: translateY(18px);
-  pointer-events: none;
-}
-
 .live-poster {
   min-height: 178px;
   position: relative;
@@ -1395,6 +1389,27 @@ body.tv-fullscreen {
 
 .live-dialog.live-fullscreen {
   z-index: 10;
+}
+
+.live-focus-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: none;
+}
+
+.live-fullscreen.live-controls-hidden .live-focus-anchor {
+  z-index: 2;
+  pointer-events: auto;
+  cursor: none;
+}
+
+.live-fullscreen.live-controls-hidden .live-header,
+.live-fullscreen.live-controls-hidden .live-controls,
+.live-fullscreen.live-controls-hidden .live-lower-third,
+.live-fullscreen.live-controls-hidden .live-remote-hint,
+.live-fullscreen.live-controls-hidden .live-vignette {
+  display: none;
 }
 
 .live-dialog:not(.live-fullscreen) .live-screen {

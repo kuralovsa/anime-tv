@@ -94,6 +94,8 @@
   var liveDialog = document.getElementById("live-dialog");
   var liveVideo = document.getElementById("live-video");
   var liveEmbed = document.getElementById("live-embed");
+  var liveFocusAnchor = document.getElementById("live-focus-anchor");
+  var livePlayButton = document.getElementById("live-play-button");
   var selectedAnime = null;
   var currentFilter = "all";
   var guide = null;
@@ -307,6 +309,9 @@
 
   function setLiveStatus(message) {
     document.getElementById("live-status").textContent = message;
+    if (message && !isLivePlaying()) {
+      showLiveControls();
+    }
   }
 
   function getEpisodeLabel(program) {
@@ -456,14 +461,6 @@
     } else {
       document.getElementById("live-play-button").textContent = "Видео не подключено";
     }
-    document.getElementById("live-lower-third").classList.remove("is-hidden");
-    if (liveOverlayTimer) {
-      window.clearTimeout(liveOverlayTimer);
-    }
-    liveOverlayTimer = window.setTimeout(function () {
-      document.getElementById("live-lower-third").classList.add("is-hidden");
-      liveOverlayTimer = null;
-    }, 8000);
     if (autoplay) {
       playLiveProgram();
     }
@@ -517,9 +514,39 @@
     return liveDialog.classList.contains("live-fullscreen");
   }
 
+  function isLivePlaying() {
+    return livePlaybackRequested && (liveEmbedSession
+      ? liveEmbedSession.playing
+      : liveSource && !liveSource.failed && !liveVideo.paused && liveVideo.readyState >= 2);
+  }
+
+  function scheduleLiveControlsHide() {
+    window.clearTimeout(liveOverlayTimer);
+    if (isLiveFullscreen() && isLivePlaying() && !liveDialog.classList.contains("live-controls-hidden")) {
+      liveOverlayTimer = window.setTimeout(function () {
+        if (isLiveFullscreen() && isLivePlaying()) {
+          if (liveDialog.contains(document.activeElement)) {
+            liveFocusAnchor.focus();
+          }
+          liveDialog.classList.add("live-controls-hidden");
+        }
+      }, 5000);
+    }
+  }
+
+  function showLiveControls() {
+    var wasHidden = liveDialog.classList.contains("live-controls-hidden");
+    liveDialog.classList.remove("live-controls-hidden");
+    if (wasHidden && document.activeElement === liveFocusAnchor) {
+      livePlayButton.focus();
+    }
+    scheduleLiveControlsHide();
+  }
+
   function setLiveFullscreen(fullscreen) {
     liveDialog.classList.toggle("live-fullscreen", fullscreen);
     document.body.classList.toggle("tv-fullscreen", fullscreen);
+    showLiveControls();
     updateLiveDock();
   }
 
@@ -776,6 +803,7 @@
 
   function pauseLive() {
     livePlaybackRequested = false;
+    showLiveControls();
     if (liveEmbedSession) {
       if (liveEmbedSession.origin === kodikOrigin || liveEmbedSession.origin === aksorOrigin) {
         sendEmbedCommand("pause");
@@ -1383,6 +1411,12 @@
     changeChannel(1);
   });
   document.getElementById("live-play-button").addEventListener("click", toggleLivePlayback);
+  liveDialog.addEventListener("mousemove", function () {
+    if (isLiveFullscreen()) {
+      showLiveControls();
+    }
+  });
+  liveFocusAnchor.addEventListener("click", showLiveControls);
   document.getElementById("save-url-button").addEventListener("click", function () {
     if (saveVideoSource()) {
       renderCards();
@@ -1410,12 +1444,14 @@
     document.getElementById("live-screen").classList.add("has-video");
     document.getElementById("live-play-button").textContent = "Ⅱ Пауза";
     setLiveStatus("");
+    scheduleLiveControlsHide();
   });
   liveVideo.addEventListener("loadedmetadata", seekToLivePosition);
   liveVideo.addEventListener("loadeddata", seekToLivePosition);
   liveVideo.addEventListener("pause", function () {
     if (liveDialog.open && isPlaybackUrl(getLiveProgram(currentProgramIndex) && getLiveProgram(currentProgramIndex).playbackUrl)) {
       document.getElementById("live-play-button").textContent = "▶ Смотреть";
+      showLiveControls();
     }
   });
   liveVideo.addEventListener("error", function () {
@@ -1482,12 +1518,17 @@
       if (!session.playing && isLiveFullscreen() && document.activeElement === liveEmbed) {
         document.getElementById("live-play-button").focus();
       }
+      var justStarted = !session.playing;
       session.playing = true;
       document.getElementById("live-play-button").textContent = "Ⅱ Пауза";
       setLiveStatus("");
+      if (justStarted) {
+        scheduleLiveControlsHide();
+      }
     } else if (canSeek && (key === "kodik_player_pause" || key === "player_pause")) {
       session.playing = false;
       document.getElementById("live-play-button").textContent = "▶ Смотреть";
+      showLiveControls();
     }
   });
   document.addEventListener("visibilitychange", function () {
@@ -1613,7 +1654,16 @@
     if (directionByKeyCode[keyCode]) {
       key = directionByKeyCode[keyCode];
     }
-    if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(key)) {
+    var directionPressed = /^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(key);
+    if (activeDialog === liveDialog && (directionPressed || key === "Enter" || keyCode === 13 || key === "Tab")) {
+      var controlsWereHidden = liveDialog.classList.contains("live-controls-hidden");
+      showLiveControls();
+      if (controlsWereHidden && key !== "Tab") {
+        event.preventDefault();
+        return;
+      }
+    }
+    if (!directionPressed) {
       return;
     }
     if (event.target.matches("video, select, textarea") || (event.target.matches("input") && (key === "ArrowLeft" || key === "ArrowRight"))) {
