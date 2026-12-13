@@ -20,11 +20,11 @@ const YUMMY_SITE_URL = "https://old.yummy-ani.me";
 const YUMMY_REGION = (process.env.YUMMYANIME_REGION || "").trim().toUpperCase() || "KZ";
 // Kodik's embedded storage frame currently fails certificate validation on webOS.
 const YUMMY_PLAYERS = new Set(["player.aksor.tv"]);
-const YUMMY_SERIES_CHANNELS = [
+const SERIES_CHANNELS = [
   { id: "yummyanime-naruto", name: "Наруто", logo: "忍", accent: "#ff9b54",
-    background: "linear-gradient(145deg, #653818, #251912)", releases: [111, 119] },
+    background: "linear-gradient(145deg, #653818, #251912)", releaseId: 413 },
   { id: "yummyanime-bleach", name: "Блич", logo: "斬", accent: "#b9abff",
-    background: "linear-gradient(145deg, #3b315b, #1e182a)", releases: [90, 4695, 10618, 11243, 17212] }
+    background: "linear-gradient(145deg, #3b315b, #1e182a)", releaseId: 8452 }
 ];
 const ALLOW_ADULT = process.env.ALLOW_ADULT === "1"; // по умолчанию 18+ не попадает в эфир
 
@@ -489,24 +489,13 @@ async function yummyBlock(release) {
   return yummyEpisodeBlock(release, episodes, release.type?.alias === "movie" ? 1 : ongoing ? 2 : 3, ongoing);
 }
 
-async function yummySeriesChannels() {
-  const ids = YUMMY_SERIES_CHANNELS.flatMap((channel) => channel.releases);
-  const data = await yummyList("/anime?" + query({ ids: ids.join(","), limit: ids.length }));
-  const releases = new Map(data.filter(isYummyReleaseUsable).map((release) => [release.anime_id, release]));
-  const channels = [];
-  for (const { releases: wanted, ...channel } of YUMMY_SERIES_CHANNELS) {
-    const items = [];
-    for (let index = 0; index < wanted.length; index += CONCURRENCY) {
-      const batch = await Promise.all(wanted.slice(index, index + CONCURRENCY)
-        .map((id) => releases.get(id)).filter(Boolean)
-        .map(async (release) => ({ release, episodes: await yummyEpisodes(release) })));
-      items.push(...batch.filter((item) => item.episodes.length));
-    }
-    const share = Math.ceil(48 / Math.max(1, items.length));
-    const blocks = items.map(({ release, episodes }) => yummyEpisodeBlock(release, episodes, share));
-    channels.push({ ...channel, glyph: channel.logo, blocks });
-  }
-  return channels;
+async function seriesChannels() {
+  return Promise.all(SERIES_CHANNELS.map(async ({ releaseId, ...channel }) => {
+    const release = await fetchDetails(releaseId);
+    const episodes = isUsable(release) ? playableEpisodes(release) : [];
+    const blocks = episodes.map((episode) => [makeSlot(release, episode, "series")]);
+    return { ...channel, glyph: channel.logo, blocks };
+  }));
 }
 
 async function yummyChannel() {
@@ -534,7 +523,7 @@ async function generateLineup(outputDirectory) {
     ["Фильмы", async () => [await moviesChannel()]],
     ["Жанры", genreChannels],
     ["YummyAnime", async () => [await yummyChannel()]],
-    ["Наруто и Блич", yummySeriesChannels],
+    ["Наруто и Блич", seriesChannels],
     ["Kinogo", () => kinogoChannels(ALLOW_ADULT)]
   ];
   for (const step of steps) {

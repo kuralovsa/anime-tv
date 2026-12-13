@@ -358,7 +358,7 @@
     document.getElementById("live-screen").classList.add("has-embed");
     liveEmbed.src = player.href;
     document.getElementById("live-play-button").textContent = "▶ Смотреть";
-    setLiveStatus("Если эфир не запустится, нажмите ▶ в плеере.");
+    setLiveStatus("Загрузка видео. Если эфир не начнётся, нажмите ▶ в плеере.");
   }
 
   function playLiveProgram() {
@@ -488,11 +488,21 @@
         var installedById = new Map(bundled.channels.map(function (channel) { return [channel.id, channel]; }));
         result.channels = result.channels.map(function (channel) {
           var installed = installedById.get(channel.id);
-          return installed && (channel.programs || []).some(function (program) {
+          if (!installed || !installed.programs || !installed.programs.length) {
+            return channel;
+          }
+          var published = channel.programs || [];
+          var needsDirectPlayback = !published.some(function (program) {
+            return isPlaybackUrl(program.playbackUrl);
+          }) && installed.programs.every(function (program) {
+            return isPlaybackUrl(program.playbackUrl);
+          });
+          var replacesBlockedEmbed = published.some(function (program) {
             return isKodikEmbedOnWebOS(program.embedUrl);
-          }) && !(installed.programs || []).some(function (program) {
+          }) && !installed.programs.some(function (program) {
             return isKodikEmbedOnWebOS(program.embedUrl);
-          }) ? installed : channel;
+          });
+          return needsDirectPlayback || replacesBlockedEmbed ? installed : channel;
         });
         var publishedIds = new Set(result.channels.map(function (channel) { return channel.id; }));
         result.channels = result.channels.concat(bundled.channels.filter(function (channel) {
@@ -1467,7 +1477,7 @@
         seekLiveEmbed();
       }
     }
-    if ((canSeek && (started || key === "kodik_player_play" || key === "player_play" || key === "kodik_player_time_update")) ||
+    if ((canSeek && started) ||
         (session.origin === datavexOrigin && (message.event === "startWatching" || message.event === "viewProgress"))) {
       if (!session.playing && isLiveFullscreen() && document.activeElement === liveEmbed) {
         document.getElementById("live-play-button").focus();
