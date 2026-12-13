@@ -4,3 +4,4 @@
 *.ipk
 dist/
 node_modules/
+favorites.local.js

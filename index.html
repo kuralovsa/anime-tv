@@ -10,15 +10,22 @@
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Anime TV — главная">
-          <span class="brand-mark" aria-hidden="true">A</span>
-          <span>ANIME <strong>TV</strong></span>
+        <a class="brand" id="brand-home" href="#" aria-label="Anime TV — главная">
+          <span class="brand-mark" aria-hidden="true">▶</span>
+          <span>Anime TV</span>
         </a>
         <nav class="main-nav" aria-label="Главное меню">
-          <button class="nav-link active" type="button" data-section="channels">Каналы</button>
-          <button class="nav-link" type="button" data-section="catalog">Каталог</button>
-          <button class="nav-link" type="button" data-section="favorites">Избранное</button>
+          <button class="nav-link active" type="button" data-section="home" aria-current="page"><span aria-hidden="true">⌂</span> Главная</button>
+          <button class="nav-link" type="button" data-section="channels"><span aria-hidden="true">▦</span> Каналы</button>
+          <button class="nav-link" type="button" data-section="cinema"><span aria-hidden="true">▣</span> Кино ТВ</button>
+          <button class="nav-link" type="button" data-section="catalog"><span aria-hidden="true">▤</span> Марафоны</button>
+          <button class="nav-link" type="button" data-section="favorites"><span aria-hidden="true">♡</span> Моя коллекция</button>
+          <button class="nav-link" type="button" data-section="settings"><span aria-hidden="true">⚙</span> Настройки</button>
         </nav>
+        <div class="menu-clock">
+          <time id="menu-time"></time>
+          <span id="menu-date"></span>
+        </div>
         <label class="search" hidden>
           <span aria-hidden="true">⌕</span>
           <input id="search-input" type="search" placeholder="Поиск" aria-label="Поиск по каталогу">
@@ -26,15 +33,115 @@
       </header>
 
       <main>
-        <section class="channels-section" id="channels-section" aria-labelledby="channels-title">
+        <section id="home-section" aria-label="Главная">
+          <div class="tv-home-hero">
+            <dialog class="live-dialog" id="live-dialog" aria-label="Прямой эфир">
+              <div class="live-screen" id="live-screen">
+                <video class="live-video" id="live-video" playsinline></video>
+                <iframe class="live-embed is-hidden" id="live-embed" title="Плеер передачи" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen tabindex="0"></iframe>
+                <div class="live-art" aria-hidden="true">
+                  <img class="live-backdrop" id="live-backdrop" alt="">
+                  <div class="live-art-orbit"></div>
+                  <div class="live-art-sun"></div>
+                  <div class="live-art-shape"></div>
+                  <span class="live-art-glyph" id="live-art-glyph"></span>
+                </div>
+                <div class="live-vignette" aria-hidden="true"></div>
+                <div class="live-header">
+                  <div class="channel-watermark">
+                    <span class="channel-logo" id="live-channel-logo"></span>
+                    <span class="channel-name" id="live-channel-name"></span>
+                  </div>
+                  <div class="live-indicator"><span class="live-dot"></span> В ЭФИРЕ</div>
+                  <button class="button button-quiet live-close" id="live-close-button" type="button">Меню</button>
+                  <div class="live-dock-actions">
+                    <button class="icon-button" id="live-dock-expand" type="button" aria-label="Развернуть эфир">⛶</button>
+                    <button class="icon-button" id="live-dock-close" type="button" aria-label="Закрыть мини-плеер эфира">×</button>
+                  </div>
+                </div>
+                <section class="live-lower-third" id="live-lower-third" aria-live="polite">
+                  <div class="live-poster" id="live-poster">
+                    <img id="live-poster-image" alt="">
+                    <span id="live-poster-glyph"></span>
+                    <span class="live-poster-label" id="live-poster-number"></span>
+                  </div>
+                  <div class="live-program-copy">
+                    <p class="live-program-kicker"><span class="live-dot"></span> СЕЙЧАС В ЭФИРЕ</p>
+                    <h2 id="live-program-title"></h2>
+                    <p class="live-program-meta" id="live-program-meta"></p>
+                    <div class="live-progress"><span></span></div>
+                    <p class="live-next"><span>ДАЛЕЕ</span><strong id="live-next-title"></strong></p>
+                  </div>
+                </section>
+                <div class="live-controls">
+                  <button class="button button-quiet live-channel-button" id="live-previous-button" type="button" aria-label="Предыдущий канал">← Канал</button>
+                  <button class="button button-primary live-channel-button" id="live-play-button" type="button" aria-label="Воспроизвести">Источник не подключён</button>
+                  <button class="button button-quiet live-channel-button" id="live-next-button" type="button" aria-label="Следующий канал">Канал →</button>
+                </div>
+                <p class="live-status" id="live-status" role="status"></p>
+                <p class="live-remote-hint">CH+/CH− — канал <span>·</span> Назад — меню</p>
+              </div>
+            </dialog>
+            <section class="tv-now" aria-labelledby="home-program-title">
+              <p class="tv-eyebrow">Сейчас в эфире</p>
+              <h1 id="home-program-title">Загружаю эфир…</h1>
+              <p id="home-program-meta"></p>
+              <div class="tv-progress">
+                <time id="home-elapsed">0:00</time>
+                <div class="tv-progress-track"><span id="home-progress-fill"></span></div>
+                <time id="home-duration"></time>
+              </div>
+              <div class="tv-now-actions">
+                <button class="button button-primary" id="home-watch-button" type="button" disabled>▶ Открыть эфир</button>
+                <button class="button button-quiet" id="home-channel-list" type="button">Все каналы</button>
+              </div>
+            </section>
+            <section class="tv-upcoming" aria-labelledby="upcoming-title">
+              <h2 id="upcoming-title">Далее в эфире</h2>
+              <ol id="home-upcoming"></ol>
+            </section>
+          </div>
+          <section class="tv-quick-section" aria-labelledby="quick-channels-title">
+            <h2 id="quick-channels-title">Каналы</h2>
+            <div class="tv-quick-channels" id="home-channels"></div>
+          </section>
+          <div class="tv-library">
+            <section id="home-continue-section" aria-labelledby="continue-title" hidden>
+              <h2 id="continue-title">Продолжить просмотр</h2>
+              <div class="tv-history" id="home-history"></div>
+            </section>
+            <section aria-labelledby="home-marathons-title">
+              <h2 id="home-marathons-title">Марафоны</h2>
+              <button type="button" class="tv-library-card" id="home-marathons-button">
+                <span>Сезоны и серии</span>
+                <strong>Открыть марафоны →</strong>
+              </button>
+            </section>
+          </div>
+        </section>
+
+        <section class="channels-section" id="channels-section" aria-labelledby="channels-title" hidden>
           <div class="section-heading">
             <div>
               <p class="eyebrow"><span class="live-dot"></span> ВАШ ЭФИР</p>
-              <h1 id="channels-title">Выберите канал</h1>
+              <h1 id="channels-title">Каналы</h1>
             </div>
             <p class="section-hint" id="guide-status" role="status">Загружаю программу передач…</p>
           </div>
           <div class="channel-grid" id="channel-grid" aria-live="polite"></div>
+        </section>
+
+        <section class="content-section tv-settings" id="settings-section" aria-labelledby="settings-title" hidden>
+          <h1 id="settings-title">Настройки</h1>
+          <label class="tv-setting">
+            <span>Полноэкранный эфир при запуске</span>
+            <input type="checkbox" id="autoplay-setting" checked>
+          </label>
+          <dl class="tv-remote">
+            <div><dt>CH+ / CH−</dt><dd>Переключить канал</dd></div>
+            <div><dt>Назад / Меню</dt><dd>Вернуться на главный экран</dd></div>
+            <div><dt>OK</dt><dd>Выбрать выделенный пункт</dd></div>
+          </dl>
         </section>
 
         <section class="content-section" id="catalog-section" aria-labelledby="section-title" hidden>
@@ -43,7 +150,11 @@
               <p class="eyebrow">ПОДБОРКА ДЛЯ ВАС</p>
               <h2 id="section-title">Каталог</h2>
             </div>
-            <p class="section-hint">Выберите карточку и добавьте собственный URL видео</p>
+            <p class="section-hint" id="catalog-hint">Выберите карточку и добавьте собственный URL видео</p>
+            <div class="collection-random" id="collection-random" hidden>
+              <button class="button button-primary" id="random-favorite-button" type="button">Случайный просмотр</button>
+              <p class="section-hint" id="random-favorite-status" role="status"></p>
+            </div>
           </div>
           <div class="filters" role="group" aria-label="Жанры">
             <button type="button" class="filter-chip selected" data-filter="all">Все</button>
@@ -100,50 +211,6 @@
       </div>
       <video id="video-player" controls playsinline></video>
       <p class="player-help">Управление: кнопки навигации и OK на пульте. Для выхода нажмите Назад.</p>
-    </dialog>
-
-    <dialog class="live-dialog" id="live-dialog" aria-label="Прямой эфир">
-      <div class="live-screen" id="live-screen">
-        <video class="live-video" id="live-video" playsinline></video>
-        <iframe class="live-embed is-hidden" id="live-embed" title="Плеер передачи" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen tabindex="0"></iframe>
-        <div class="live-art" aria-hidden="true">
-          <img class="live-backdrop" id="live-backdrop" alt="">
-          <div class="live-art-orbit"></div>
-          <div class="live-art-sun"></div>
-          <div class="live-art-shape"></div>
-          <span class="live-art-glyph" id="live-art-glyph"></span>
-        </div>
-        <div class="live-vignette" aria-hidden="true"></div>
-        <div class="live-header">
-          <div class="channel-watermark">
-            <span class="channel-logo" id="live-channel-logo"></span>
-            <span class="channel-name" id="live-channel-name"></span>
-          </div>
-          <div class="live-indicator"><span class="live-dot"></span> В ЭФИРЕ</div>
-          <button class="icon-button live-close" id="live-close-button" type="button" aria-label="Закрыть эфир">×</button>
-        </div>
-        <section class="live-lower-third" id="live-lower-third" aria-live="polite">
-          <div class="live-poster" id="live-poster">
-            <img id="live-poster-image" alt="">
-            <span id="live-poster-glyph"></span>
-            <span class="live-poster-label" id="live-poster-number"></span>
-          </div>
-          <div class="live-program-copy">
-            <p class="live-program-kicker"><span class="live-dot"></span> СЕЙЧАС В ЭФИРЕ</p>
-            <h2 id="live-program-title"></h2>
-            <p class="live-program-meta" id="live-program-meta"></p>
-            <div class="live-progress"><span></span></div>
-            <p class="live-next"><span>ДАЛЕЕ</span><strong id="live-next-title"></strong></p>
-          </div>
-        </section>
-        <div class="live-controls">
-          <button class="button button-quiet live-channel-button" id="live-previous-button" type="button" aria-label="Предыдущий канал">← Канал</button>
-          <button class="button button-primary live-channel-button" id="live-play-button" type="button" aria-label="Воспроизвести">Источник не подключён</button>
-          <button class="button button-quiet live-channel-button" id="live-next-button" type="button" aria-label="Следующий канал">Канал →</button>
-        </div>
-        <p class="live-status" id="live-status" role="status"></p>
-        <p class="live-remote-hint">↑/↓ или CH+/CH− — канал <span>·</span> PLAY/PAUSE/STOP — видео <span>·</span> BACK — выйти</p>
-      </div>
     </dialog>
 
     <script src="vendor/hls.js/hls-1.7.5.min.js"></script>

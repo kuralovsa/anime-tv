@@ -12,9 +12,19 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { kinogoChannels } = require("./kinogo.js");
 
 const API_BASE = (process.env.ANILIBERTY_API || "https://www.aniliberty.top/api/v1").replace(/\/+$/, "");
 const SITE_URL = process.env.ANILIBERTY_SITE || "https://www.aniliberty.top";
+const YUMMY_SITE_URL = "https://old.yummy-ani.me";
+const YUMMY_REGION = (process.env.YUMMYANIME_REGION || "").trim().toUpperCase() || "KZ";
+const YUMMY_PLAYERS = new Set(["kodikplayer.com", "player.aksor.tv"]);
+const YUMMY_SERIES_CHANNELS = [
+  { id: "yummyanime-naruto", name: "Наруто", logo: "忍", accent: "#ff9b54",
+    background: "linear-gradient(145deg, #653818, #251912)", releases: [111, 119] },
+  { id: "yummyanime-bleach", name: "Блич", logo: "斬", accent: "#b9abff",
+    background: "linear-gradient(145deg, #3b315b, #1e182a)", releases: [90, 4695, 10618, 11243, 17212] }
+];
 const ALLOW_ADULT = process.env.ALLOW_ADULT === "1"; // по умолчанию 18+ не попадает в эфир
 
 const DAY = 1440;
@@ -54,11 +64,12 @@ async function request(endpoint, options) {
   let lastError = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const response = await fetch(API_BASE + endpoint, {
+      const response = await fetch((settings.base || API_BASE) + endpoint, {
         method: settings.method || "GET",
         headers: Object.assign(
           { Accept: "application/json" },
-          settings.body ? { "Content-Type": "application/json" } : {}
+          settings.body ? { "Content-Type": "application/json" } : {},
+          settings.headers
         ),
         body: settings.body ? JSON.stringify(settings.body) : undefined,
         signal: AbortSignal.timeout(25000)
@@ -88,11 +99,11 @@ function listFrom(payload) {
 
 // ---------- Нормализация данных AniLiberty ----------
 
-function absoluteUrl(value) {
+function absoluteUrl(value, base = SITE_URL) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
-    const url = new URL(value, SITE_URL);
-    return url.protocol === "https:" ? url.href : "";
+    const url = new URL(value, base);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
   } catch (error) {
     return "";
   }
@@ -396,6 +407,120 @@ async function genreChannels() {
   return channels;
 }
 
+// ---------- YummyAnime ----------
+
+async function yummyList(endpoint) {
+  const token = process.env.YUMMYANIME_API_TOKEN;
+  const payload = await request(endpoint, {
+    base: YUMMY_SITE_URL + "/api",
+    headers: token ? { "X-Application": token } : undefined
+  });
+  return payload && Array.isArray(payload.response) ? payload.response : [];
+}
+
+function isYummyReleaseUsable(release) {
+  if (!release || !release.anime_id || !release.title) return false;
+  if ((release.blocked_in || []).includes(YUMMY_REGION)) return false;
+  return ALLOW_ADULT || (
+    Number(release.min_age?.value) < 5 &&
+    !(release.genres || []).some((genre) => ADULT_GENRE_NAMES.includes((genre.title || "").toLowerCase()))
+  );
+}
+
+function yummyDubbedEpisodes(videos) {
+  const byDubbing = new Map();
+  for (const video of videos) {
+    const dubbing = video?.data?.dubbing?.trim();
+    if (!dubbing || /субтитр|subtitles/i.test(dubbing)) continue;
+    const number = Number(video.number);
+    const url = absoluteUrl(video.iframe_url, YUMMY_SITE_URL);
+    if (!Number.isFinite(number) || number <= 0 || !url || !YUMMY_PLAYERS.has(new URL(url).host)) continue;
+
+    const key = dubbing.toLowerCase();
+    if (!byDubbing.has(key)) byDubbing.set(key, new Map());
+    const episodes = byDubbing.get(key);
+    const views = Number(video.views) || 0;
+    if (!episodes.has(number) || episodes.get(number).views < views) {
+      episodes.set(number, { video, number, dubbing, url, views });
+    }
+  }
+  const tracks = Array.from(byDubbing.values(), (episodes) => {
+    const entries = Array.from(episodes.values());
+    return { entries, views: entries.reduce((total, episode) => total + episode.views, 0) };
+  });
+  tracks.sort((left, right) => right.entries.length - left.entries.length || right.views - left.views);
+  return tracks.length ? tracks[0].entries.sort((left, right) => left.number - right.number) : [];
+}
+
+async function yummyEpisodes(release) {
+  return yummyDubbedEpisodes(await yummyList("/anime/" + encodeURIComponent(release.anime_id) + "/videos"));
+}
+
+function yummySlot(release, { video, number, dubbing, url }) {
+  const movie = release.type?.alias === "movie";
+  return {
+    durationMinutes: episodeMinutes(video, {}, movie ? 100 : 24),
+    program: {
+      id: String(release.anime_id) + "-" + number,
+      title: release.title,
+      genre: (release.genres || []).map((genre) => genre.title).filter(Boolean).join(" · ") || "Аниме",
+      year: Number(release.year) || null,
+      ageRating: release.min_age?.title || "",
+      posterUrl: absoluteUrl(release.poster?.big || release.poster?.fullsize, YUMMY_SITE_URL),
+      episode: movie ? 0 : number,
+      embedUrl: url,
+      dubbing,
+      source: "YummyAnime"
+    }
+  };
+}
+
+function yummyEpisodeBlock(release, episodes, limit, latest = false) {
+  const count = Math.min(episodes.length, limit);
+  if (!count) return [];
+  const start = latest ? episodes.length - count : (dayIndex() * count) % (episodes.length - count + 1);
+  return episodes.slice(start, start + count).map((episode) => yummySlot(release, episode));
+}
+
+async function yummyBlock(release) {
+  const episodes = await yummyEpisodes(release);
+  const ongoing = release.anime_status?.alias === "ongoing";
+  return yummyEpisodeBlock(release, episodes, release.type?.alias === "movie" ? 1 : ongoing ? 2 : 3, ongoing);
+}
+
+async function yummySeriesChannels() {
+  const ids = YUMMY_SERIES_CHANNELS.flatMap((channel) => channel.releases);
+  const data = await yummyList("/anime?" + query({ ids: ids.join(","), limit: ids.length }));
+  const releases = new Map(data.filter(isYummyReleaseUsable).map((release) => [release.anime_id, release]));
+  const channels = [];
+  for (const { releases: wanted, ...channel } of YUMMY_SERIES_CHANNELS) {
+    const items = [];
+    for (let index = 0; index < wanted.length; index += CONCURRENCY) {
+      const batch = await Promise.all(wanted.slice(index, index + CONCURRENCY)
+        .map((id) => releases.get(id)).filter(Boolean)
+        .map(async (release) => ({ release, episodes: await yummyEpisodes(release) })));
+      items.push(...batch.filter((item) => item.episodes.length));
+    }
+    const share = Math.ceil(48 / Math.max(1, items.length));
+    const blocks = items.map(({ release, episodes }) => yummyEpisodeBlock(release, episodes, share));
+    channels.push({ ...channel, glyph: channel.logo, blocks });
+  }
+  return channels;
+}
+
+async function yummyChannel() {
+  const releases = await yummyList("/anime?" + query({ limit: 40 }));
+  const candidates = Array.from(new Map(releases.filter(isYummyReleaseUsable)
+    .map((release) => [release.anime_id, release])).values());
+  const blocks = [];
+  for (let index = 0; index < candidates.length && blocks.length < 20; index += CONCURRENCY) {
+    const batch = await Promise.all(candidates.slice(index, index + CONCURRENCY).map(yummyBlock));
+    blocks.push(...batch.filter((block) => block.length).slice(0, 20 - blocks.length));
+  }
+  return { id: "yummyanime", name: "YummyAnime", logo: "Y", glyph: "Y", accent: "#ff85b2",
+    background: "linear-gradient(145deg, #5b2448, #211323)", blocks };
+}
+
 // ---------- Сборка ----------
 
 async function generateLineup(outputDirectory) {
@@ -406,7 +531,10 @@ async function generateLineup(outputDirectory) {
     ["Онгоинги", async () => [await ongoingChannel()]],
     ["Топ аниме", async () => [await topChannel()]],
     ["Фильмы", async () => [await moviesChannel()]],
-    ["Жанры", genreChannels]
+    ["Жанры", genreChannels],
+    ["YummyAnime", async () => [await yummyChannel()]],
+    ["Наруто и Блич", yummySeriesChannels],
+    ["Kinogo", () => kinogoChannels(ALLOW_ADULT)]
   ];
   for (const step of steps) {
     console.log("== " + step[0]);

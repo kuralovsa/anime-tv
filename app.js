@@ -90,6 +90,7 @@
   var detailDialog = document.getElementById("detail-dialog");
   var playerDialog = document.getElementById("player-dialog");
   var videoPlayer = document.getElementById("video-player");
+  var episodeHls = null;
   var liveDialog = document.getElementById("live-dialog");
   var liveVideo = document.getElementById("live-video");
   var liveEmbed = document.getElementById("live-embed");
@@ -100,11 +101,22 @@
   var currentChannelIndex = 0;
   var livePrograms = [];
   var currentProgramIndex = 0;
-  var liveSeekOffsetSeconds = 0;
+  var liveScheduleDay = "";
+  var liveScheduleTimer = null;
+  var livePlaybackRequested = false;
   var liveOverlayTimer = null;
-  var liveErrorStreak = 0;
+  var lastChannelKey = "anime-tv-last-channel";
+  var fullscreenKey = "anime-tv-fullscreen-on-launch";
+  var autoplaySetting = document.getElementById("autoplay-setting");
+  var menuSection = "home";
+  var liveDockDismissed = false;
+  var resumeAfterLibrary = false;
 
   var liveSource = null;
+  var liveEmbedSession = null;
+  var kodikOrigin = "https://kodikplayer.com";
+  var aksorOrigin = "https://player.aksor.tv";
+  var datavexOrigin = "https://api.datavex.ws";
 
   function isHlsUrl(url) {
     return typeof url === "string" && /\.m3u8(\?.*)?$/i.test(url);
@@ -126,6 +138,9 @@
   }
 
   function playLiveVideo(source) {
+    if (!livePlaybackRequested) {
+      return;
+    }
     var result = liveVideo.play();
     if (result && typeof result.catch === "function") {
       result.catch(function (error) {
@@ -143,23 +158,13 @@
     source.failed = true;
     document.getElementById("live-screen").classList.remove("has-video");
     document.getElementById("live-play-button").textContent = "▶ Смотреть";
-    var message = "Не удалось воспроизвести поток (" + reason + ").";
-    liveErrorStreak += 1;
-    if (liveErrorStreak > 3 || livePrograms.length < 2) {
-      setLiveStatus(message);
-      return;
-    }
-    setLiveStatus(message + " Включаю следующую передачу…");
-    window.setTimeout(function () {
-      if (liveDialog.open && liveSource === source) {
-        advanceLiveProgram();
-      }
-    }, 1500);
+    setLiveStatus("Не удалось воспроизвести поток (" + reason + "). Нажмите «Смотреть», чтобы повторить.");
   }
 
   function attachHlsJs(source) {
     source.ready = false;
     source.triedHlsJs = true;
+    source.seekPending = true;
     var hls = new window.Hls();
     source.hls = hls;
     hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
@@ -190,12 +195,15 @@
   function attachNativeVideo(source) {
     source.triedNative = true;
     source.ready = true;
+    source.seekPending = true;
     liveVideo.src = source.url;
     playLiveVideo(source);
   }
 
   function attachLiveSource(url) {
     if (liveSource && liveSource.url === url && !liveSource.failed) {
+      liveSource.seekPending = true;
+      seekToLivePosition();
       if (liveSource.ready) {
         playLiveVideo(liveSource);
       }
@@ -211,6 +219,7 @@
       hls: null,
       triedHlsJs: false,
       triedNative: false,
+      seekPending: true,
       ready: false,
       failed: false
     };
@@ -236,22 +245,23 @@
     return livePrograms[(index + livePrograms.length) % livePrograms.length];
   }
 
-  function getCurrentProgramIndex(channel) {
+  function getLiveSlot(channel, now) {
     var programs = channel && Array.isArray(channel.programs) ? channel.programs : [];
-    if (!programs.length) {
-      return 0;
-    }
-    var now = new Date();
-    var minuteOfDay = now.getHours() * 60 + now.getMinutes();
+    var seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
     for (var index = 0; index < programs.length; index += 1) {
       var program = programs[index];
-      var start = Number(program.startMinute) || 0;
-      var duration = Math.max(1, Number(program.durationMinutes) || 1);
-      if (minuteOfDay >= start && minuteOfDay < start + duration) {
-        return index;
+      var start = (Number(program.startMinute) || 0) * 60;
+      var duration = Math.max(1, Number(program.durationMinutes) || 1) * 60;
+      if (seconds >= start && seconds < start + duration) {
+        return { index: index, offset: seconds - start, duration: duration };
       }
     }
-    return 0;
+    return null;
+  }
+
+  function currentLiveOffset() {
+    var slot = getLiveSlot(getChannel(currentChannelIndex), new Date());
+    return slot && slot.index === currentProgramIndex ? slot.offset : 0;
   }
 
   function formatScheduleTime(minute) {
@@ -280,6 +290,7 @@
   }
 
   function stopLiveEmbed() {
+    liveEmbedSession = null;
     liveEmbed.removeAttribute("src");
     liveEmbed.classList.add("is-hidden");
     document.getElementById("live-screen").classList.remove("has-embed");
@@ -299,6 +310,48 @@
     return program.episode ? "Серия " + program.episode : "Полнометражный фильм";
   }
 
+  function sendEmbedCommand(method, seconds) {
+    if (!liveEmbedSession) {
+      return;
+    }
+    var origin = liveEmbedSession.origin;
+    if (origin === kodikOrigin) {
+      liveEmbed.contentWindow.postMessage({
+        key: "kodik_player_api", value: { method: method, seconds: seconds }
+      }, origin);
+    } else if (origin === aksorOrigin) {
+      liveEmbed.contentWindow.postMessage({ key: "player_" + method, value: seconds }, origin);
+    }
+  }
+
+  function seekLiveEmbed() {
+    var session = liveEmbedSession;
+    if (!session || (session.origin !== kodikOrigin && session.origin !== aksorOrigin)) {
+      return;
+    }
+    var offset = currentLiveOffset();
+    var target = session.duration > 0 ? Math.min(offset, Math.max(0, session.duration - 0.25)) : offset;
+    sendEmbedCommand("seek", target);
+  }
+
+  function openLiveEmbed(url) {
+    var player = new URL(url);
+    if (player.origin === datavexOrigin) {
+      // DataVex reads the share timestamp from its own URL when the embed has no referrer.
+      liveEmbed.setAttribute("referrerpolicy", "no-referrer");
+      player.searchParams.set("t", String(Math.max(0.01, Math.floor(currentLiveOffset()))));
+    } else {
+      liveEmbed.removeAttribute("referrerpolicy");
+    }
+    liveEmbedSession = { url: url, origin: player.origin, seekPending: true, duration: 0, playing: false };
+    liveVideo.classList.add("is-hidden");
+    liveEmbed.classList.remove("is-hidden");
+    document.getElementById("live-screen").classList.add("has-embed");
+    liveEmbed.src = player.href;
+    document.getElementById("live-play-button").textContent = "▶ Смотреть";
+    setLiveStatus("Если эфир не запустится, нажмите ▶ в плеере.");
+  }
+
   function playLiveProgram() {
     var program = getLiveProgram(currentProgramIndex);
     if (!program) {
@@ -307,16 +360,14 @@
     }
 
     if (isEmbedUrl(program.embedUrl)) {
-      stopLiveSource();
-      liveVideo.classList.add("is-hidden");
-      liveEmbed.classList.remove("is-hidden");
-      document.getElementById("live-screen").classList.add("has-embed");
-      if (liveEmbed.getAttribute("src") !== program.embedUrl) {
-        liveEmbed.src = program.embedUrl;
+      if (!liveEmbedSession || liveEmbedSession.url !== program.embedUrl) {
+        openLiveEmbed(program.embedUrl);
+      } else {
+        liveEmbedSession.seekPending = true;
+        seekLiveEmbed();
+        sendEmbedCommand("play");
+        liveEmbed.focus();
       }
-      document.getElementById("live-play-button").textContent = "■ Остановить плеер";
-      setLiveStatus("Управляйте просмотром в плеере источника.");
-      liveEmbed.focus();
       return;
     }
 
@@ -330,11 +381,19 @@
   }
 
   function seekToLivePosition() {
-    if (liveSeekOffsetSeconds <= 0 || !Number.isFinite(liveVideo.duration)) {
+    if (!liveSource || !liveSource.seekPending || !Number.isFinite(liveVideo.duration) || liveVideo.duration <= 0) {
       return;
     }
-    liveVideo.currentTime = Math.min(liveSeekOffsetSeconds, Math.max(0, liveVideo.duration - 1));
-    liveSeekOffsetSeconds = 0;
+    var offset = currentLiveOffset();
+    var target = liveVideo.loop ? offset % liveVideo.duration : Math.min(offset, Math.max(0, liveVideo.duration - 0.25));
+    try {
+      if (Math.abs(liveVideo.currentTime - target) > 0.75) {
+        liveVideo.currentTime = target;
+      }
+      liveSource.seekPending = false;
+    } catch (error) {
+      // Some players expose the duration before they accept a seek.
+    }
   }
 
   function showLiveInfo(autoplay) {
@@ -358,8 +417,9 @@
     document.getElementById("live-art-glyph").textContent = channel.glyph || "星";
     document.querySelector(".live-art").style.setProperty("--live-background", channel.background || "linear-gradient(145deg, #30294d, #171827)");
     document.getElementById("live-program-title").textContent = program.title;
-    document.getElementById("live-program-meta").textContent =
-      [episodeLabel, program.genre, program.ageRating].filter(Boolean).join("  ·  ");
+    var metadata = [episodeLabel, program.dubbing, program.genre, program.ageRating].filter(Boolean).join("  ·  ");
+    document.getElementById("live-program-meta").textContent = metadata;
+    renderHomeProgram(program, metadata);
     document.getElementById("live-next-title").textContent =
       program.loopPlayback
         ? "Демо-ролик повторяется"
@@ -403,7 +463,7 @@
     if (!feedUrl) {
       return Promise.resolve(window.ANIME_TV_LINEUP);
     }
-    return fetch(feedUrl, { headers: { Accept: "application/json" } }).then(function (response) {
+    return fetch(feedUrl, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (response) {
       if (!response.ok) {
         throw new Error("Сервер программы передач вернул HTTP " + response.status + ".");
       }
@@ -412,60 +472,225 @@
       if (!result || !Array.isArray(result.channels)) {
         throw new Error("API не содержит список каналов.");
       }
+      var bundled = window.ANIME_TV_LINEUP;
+      if (bundled && bundled.generatedAt && Array.isArray(bundled.channels)) {
+        var publishedIds = new Set(result.channels.map(function (channel) { return channel.id; }));
+        result.channels = result.channels.concat(bundled.channels.filter(function (channel) {
+          return !publishedIds.has(channel.id);
+        }));
+      }
       return result;
     });
   }
 
-  function startLive(channelId) {
+  function isLiveFullscreen() {
+    return liveDialog.classList.contains("live-fullscreen");
+  }
+
+  function setLiveFullscreen(fullscreen) {
+    liveDialog.classList.toggle("live-fullscreen", fullscreen);
+    document.body.classList.toggle("tv-fullscreen", fullscreen);
+    updateLiveDock();
+  }
+
+  function updateLiveDock() {
+    var docked = menuSection !== "home" && liveDialog.open && !liveDockDismissed && !isLiveFullscreen();
+    liveDialog.classList.toggle("live-docked", docked);
+    document.body.classList.toggle("tv-live-docked", docked);
+    document.getElementById("home-section").hidden = menuSection !== "home" && !docked;
+  }
+
+  function startLive(channelId, fullscreen) {
     if (!liveChannels.length) {
       setGuideStatus("Нет доступной сетки каналов.");
       return;
     }
     var channelIndex = liveChannels.findIndex(function (channel) { return channel.id === channelId; });
     currentChannelIndex = channelIndex < 0 ? 0 : channelIndex;
-    livePrograms = getChannel(currentChannelIndex).programs || [];
-    currentProgramIndex = getCurrentProgramIndex(getChannel(currentChannelIndex));
-    liveSeekOffsetSeconds = 0;
-    if (!liveDialog.open) {
-      liveDialog.showModal();
+    var channel = getChannel(currentChannelIndex);
+    livePrograms = channel.programs || [];
+    liveScheduleDay = "";
+    livePlaybackRequested = true;
+    liveDockDismissed = false;
+    try {
+      localStorage.setItem(lastChannelKey, channel.id);
+    } catch (error) {
+      // The channel is still usable when storage is disabled.
     }
-    document.getElementById("live-play-button").focus();
-    setLiveStatus("");
-    liveErrorStreak = 0;
-    // Канал включается сразу, дальше передачи идут подряд (см. advanceLiveProgram).
-    showLiveInfo(true);
+    selectMenuSection("home");
+    setLiveFullscreen(fullscreen !== false);
+    if (!liveDialog.open) {
+      liveDialog.show();
+    }
+    if (isLiveFullscreen()) {
+      document.getElementById("live-play-button").focus();
+    }
+    syncLiveSchedule();
+    if (liveScheduleTimer === null) {
+      liveScheduleTimer = window.setInterval(syncLiveSchedule, 1000);
+    }
   }
 
-  function advanceLiveProgram() {
-    if (!livePrograms.length) {
-      return;
+  function startInitialChannel() {
+    var channelId;
+    try {
+      channelId = localStorage.getItem(lastChannelKey);
+    } catch (error) {
+      // Use the default channel if storage is disabled.
     }
-    for (var step = 1; step <= livePrograms.length; step += 1) {
-      var candidate = getLiveProgram(currentProgramIndex + step);
-      if (candidate && (isEmbedUrl(candidate.embedUrl) || isPlaybackUrl(candidate.playbackUrl))) {
-        currentProgramIndex = (currentProgramIndex + step) % livePrograms.length;
-        liveSeekOffsetSeconds = 0;
-        showLiveInfo(true);
-        return;
+    var now = new Date();
+    var available = liveChannels.filter(function (channel) {
+      var slot = getLiveSlot(channel, now);
+      var program = slot && channel.programs[slot.index];
+      return program && (isPlaybackUrl(program.playbackUrl) || isEmbedUrl(program.embedUrl));
+    });
+    var channel = available.find(function (item) { return item.id === channelId; }) || available[0];
+    if (channel) {
+      startLive(channel.id, autoplaySetting.checked);
+    }
+  }
+
+  function syncLiveSchedule() {
+    if (!liveDialog.open) {
+      return false;
+    }
+    var now = new Date();
+    var day = now.toDateString();
+    var slot = getLiveSlot(getChannel(currentChannelIndex), now);
+    if (!slot) {
+      if (liveSource || liveEmbed.getAttribute("src")) {
+        stopLiveSource();
+        stopLiveEmbed();
       }
+      liveScheduleDay = "";
+      document.getElementById("live-screen").classList.remove("has-video");
+      setLiveStatus("На это время нет передачи в программе.");
+      return false;
     }
-    setLiveStatus("В этом канале нет доступных передач.");
+    var changed = liveScheduleDay !== day || currentProgramIndex !== slot.index;
+    if (changed) {
+      liveScheduleDay = day;
+      currentProgramIndex = slot.index;
+      setLiveStatus("");
+      showLiveInfo(livePlaybackRequested);
+    }
+    var width = (100 * slot.offset / slot.duration) + "%";
+    document.querySelector(".live-progress span").style.width = width;
+    document.getElementById("home-progress-fill").style.width = width;
+    document.getElementById("home-elapsed").textContent = formatRuntime(slot.offset);
+    document.getElementById("home-duration").textContent = formatRuntime(slot.duration);
+    return changed;
+  }
+
+  function finishLiveProgram() {
+    if (liveDialog.open && !syncLiveSchedule()) {
+      setLiveStatus("Передача закончилась. Следующая начнётся по расписанию.");
+    }
   }
 
   function setGuideStatus(message) {
     document.getElementById("guide-status").textContent = message;
   }
 
+  function formatRuntime(seconds) {
+    return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+  }
+
+  function renderMenuClock() {
+    var now = new Date();
+    document.getElementById("menu-time").textContent = formatScheduleTime(now.getHours() * 60 + now.getMinutes());
+    document.getElementById("menu-date").textContent = now.toLocaleDateString("ru-RU", {
+      weekday: "short", month: "short", day: "numeric"
+    });
+  }
+
+  function renderHomeProgram(program, metadata) {
+    document.getElementById("home-program-title").textContent = program.title;
+    document.getElementById("home-program-meta").textContent = metadata;
+    document.getElementById("home-watch-button").disabled = false;
+    var upcoming = document.getElementById("home-upcoming");
+    upcoming.textContent = "";
+    for (var step = 1; step <= Math.min(3, livePrograms.length - 1); step += 1) {
+      var next = getLiveProgram(currentProgramIndex + step);
+      var row = document.createElement("li");
+      var time = document.createElement("time");
+      var title = document.createElement("span");
+      time.textContent = formatScheduleTime(next.startMinute);
+      title.textContent = next.title + (next.episode ? " · с. " + next.episode : "");
+      row.appendChild(time);
+      row.appendChild(title);
+      upcoming.appendChild(row);
+    }
+    if (!upcoming.children.length) {
+      var empty = document.createElement("li");
+      empty.textContent = "Эта передача повторяется";
+      upcoming.appendChild(empty);
+    }
+    document.querySelectorAll("[data-quick-channel]").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.quickChannel === getChannel(currentChannelIndex).id));
+    });
+  }
+
+  function isCinemaChannel(channel) {
+    return channel.id === "kinogo" || channel.id.indexOf("kinogo-") === 0;
+  }
+
+  function renderHomeChannels() {
+    var row = document.getElementById("home-channels");
+    row.textContent = "";
+    var picks = ["ongoing", "kinogo", "yummyanime", "yummyanime-naruto", "yummyanime-bleach", "top", "movies"].map(function (id) {
+      return liveChannels.find(function (channel) { return channel.id === id; });
+    }).filter(Boolean);
+    (picks.length ? picks : liveChannels.slice(0, 4)).forEach(function (channel) {
+      var button = document.createElement("button");
+      var mark = document.createElement("span");
+      button.type = "button";
+      button.className = "tv-channel-tile";
+      button.dataset.quickChannel = channel.id;
+      button.style.setProperty("--channel-accent", channel.accent || "var(--accent)");
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = channel.logo || "▶";
+      button.appendChild(mark);
+      button.appendChild(document.createTextNode(channel.id === "kinogo" ? "Кино ТВ" : channel.name));
+      button.addEventListener("click", function () { startLive(channel.id); });
+      row.appendChild(button);
+    });
+  }
+
+  function renderHomeHistory() {
+    var row = document.getElementById("home-history");
+    var progress = readProgress();
+    row.textContent = "";
+    anime.filter(function (item) { return progress[item.id]; }).slice(0, 3).forEach(function (item) {
+      var button = document.createElement("button");
+      var detail = document.createElement("span");
+      var title = document.createElement("strong");
+      button.type = "button";
+      button.className = "tv-library-card";
+      detail.textContent = "Серия " + progress[item.id].episode;
+      title.textContent = item.title;
+      button.appendChild(detail);
+      button.appendChild(title);
+      button.addEventListener("click", function () { openDetails(item); });
+      row.appendChild(button);
+    });
+    document.getElementById("home-continue-section").hidden = !row.children.length;
+  }
+
   function renderChannelCards() {
     var grid = document.getElementById("channel-grid");
+    var clock = new Date();
     // Сетка перерисовывается раз в минуту — запоминаем, какая карточка была в фокусе.
     var focusedIndex = Array.prototype.indexOf.call(grid.children, document.activeElement);
     grid.innerHTML = "";
     liveChannels.forEach(function (channel) {
+      if (menuSection === "cinema" && !isCinemaChannel(channel)) {
+        return;
+      }
       var programs = channel.programs || [];
-      var nowIndex = getCurrentProgramIndex(channel);
-      var now = programs[nowIndex];
-      var next = programs[(nowIndex + 1) % programs.length];
+      var slot = getLiveSlot(channel, clock);
+      var now = slot && programs[slot.index];
+      var next = slot && programs[(slot.index + 1) % programs.length];
       var card = document.createElement("button");
       card.type = "button";
       card.className = "channel-card";
@@ -509,51 +734,88 @@
     if (!liveChannels.length) {
       return;
     }
-    currentChannelIndex = (currentChannelIndex + offset + liveChannels.length) % liveChannels.length;
-    livePrograms = getChannel(currentChannelIndex).programs || [];
-    currentProgramIndex = getCurrentProgramIndex(getChannel(currentChannelIndex));
-    liveSeekOffsetSeconds = 0;
-    liveErrorStreak = 0;
-    setLiveStatus("");
-    showLiveInfo(true);
+    startLive(getChannel(currentChannelIndex + offset).id);
   }
 
-  function toggleLivePlayback() {
-    var program = getLiveProgram(currentProgramIndex);
-    if (program && isEmbedUrl(program.embedUrl)) {
-      if (liveEmbed.getAttribute("src")) {
+  function resumeLive() {
+    livePlaybackRequested = true;
+    if (!syncLiveSchedule() && liveScheduleDay) {
+      playLiveProgram();
+    }
+  }
+
+  function pauseLive() {
+    livePlaybackRequested = false;
+    if (liveEmbedSession) {
+      if (liveEmbedSession.origin === kodikOrigin || liveEmbedSession.origin === aksorOrigin) {
+        sendEmbedCommand("pause");
+      } else {
         stopLiveEmbed();
         document.getElementById("live-play-button").textContent = "▶ Открыть плеер";
         setLiveStatus("Плеер остановлен.");
-      } else {
-        playLiveProgram();
       }
-      return;
-    }
-
-    if (liveVideo.paused) {
-      playLiveProgram();
     } else {
       liveVideo.pause();
     }
   }
 
+  function toggleLivePlayback() {
+    var program = getLiveProgram(currentProgramIndex);
+    if (program && isEmbedUrl(program.embedUrl)) {
+      if (liveEmbedSession && liveEmbedSession.playing) {
+        pauseLive();
+      } else {
+        resumeLive();
+      }
+      return;
+    }
+
+    if (liveVideo.paused) {
+      resumeLive();
+    } else {
+      pauseLive();
+    }
+  }
+
   function closeLive() {
+    setLiveFullscreen(false);
+    selectMenuSection("home");
+    document.querySelector(".nav-link[data-section='home']").focus();
+  }
+
+  function expandLive() {
     if (!liveDialog.open) {
       return;
     }
-    liveDialog.close();
-    if (liveOverlayTimer) {
-      window.clearTimeout(liveOverlayTimer);
-      liveOverlayTimer = null;
+    liveDockDismissed = false;
+    selectMenuSection("home");
+    setLiveFullscreen(true);
+    document.getElementById("live-play-button").focus();
+    if (!livePlaybackRequested || (liveVideo.paused && !liveEmbedSession)) {
+      resumeLive();
     }
+  }
+
+  function suspendLiveForLibrary() {
+    if (liveDialog.open && livePlaybackRequested) {
+      resumeAfterLibrary = true;
+      stopLivePlayback();
+    }
+  }
+
+  function stopLivePlayback() {
+    livePlaybackRequested = false;
     stopLiveSource();
     stopLiveEmbed();
-    liveSeekOffsetSeconds = 0;
     document.getElementById("live-screen").classList.remove("has-video");
-    var channelCards = document.querySelectorAll(".channel-card");
-    if (channelCards[currentChannelIndex]) {
-      channelCards[currentChannelIndex].focus();
+    document.getElementById("live-play-button").textContent = "▶ Смотреть";
+    setLiveStatus("");
+  }
+
+  function restoreLiveAfterLibrary() {
+    if (resumeAfterLibrary && !detailDialog.open && !playerDialog.open) {
+      resumeAfterLibrary = false;
+      resumeLive();
     }
   }
 
@@ -570,17 +832,75 @@
     return readList("anime-tv-favorites").indexOf(id) !== -1;
   }
 
+  function loadLocalFavorites() {
+    var script = document.createElement("script");
+    script.src = "favorites.local.js";
+    script.onload = function () {
+      var saved = window.ANIME_TV_LOCAL_FAVORITES;
+      if (!Array.isArray(saved)) {
+        return;
+      }
+      var favorites = new Set(readList("anime-tv-favorites"));
+      var imported = new Set(readList("anime-tv-imported-favorites"));
+      saved.forEach(function (item) {
+        if (!item || !/^aniliberty-\d+$/.test(item.id) || typeof item.title !== "string" ||
+            anime.some(function (entry) { return entry.id === item.id; })) {
+          return;
+        }
+        anime.push(item);
+        if (!imported.has(item.id)) {
+          favorites.add(item.id);
+          imported.add(item.id);
+        }
+      });
+      try {
+        localStorage.setItem("anime-tv-favorites", JSON.stringify(Array.from(favorites)));
+        localStorage.setItem("anime-tv-imported-favorites", JSON.stringify(Array.from(imported)));
+      } catch (error) {
+        // The imported cards remain available in the catalog if storage is disabled.
+      }
+      if (menuSection === "catalog" || menuSection === "favorites") {
+        renderCards();
+      }
+      renderHomeHistory();
+    };
+    document.head.appendChild(script);
+  }
+
+  function renderPoster(container, url) {
+    var previous = container.querySelector("img");
+    if (previous) {
+      previous.remove();
+    }
+    container.classList.remove("has-poster");
+    if (!isEmbedUrl(url)) {
+      return;
+    }
+    var poster = document.createElement("img");
+    poster.alt = "";
+    poster.loading = "lazy";
+    poster.decoding = "async";
+    poster.onload = function () {
+      if (poster.parentNode === container) {
+        container.classList.add("has-poster");
+      }
+    };
+    container.prepend(poster);
+    poster.src = url;
+  }
+
   function renderCards() {
     var query = searchInput.value.trim().toLowerCase();
     var favoritesOnly = document.querySelector(".nav-link.active").getAttribute("data-section") === "favorites";
     var visible = anime.filter(function (item) {
       var matchesQuery = !query || (item.title + " " + item.genre).toLowerCase().indexOf(query) !== -1;
-      var matchesGenre = currentFilter === "all" || item.genre === currentFilter;
+      var matchesGenre = currentFilter === "all" || item.genre.split(" · ").indexOf(currentFilter) !== -1;
       var matchesFavorite = !favoritesOnly || isFavorite(item.id);
       return matchesQuery && matchesGenre && matchesFavorite;
     });
 
     grid.innerHTML = "";
+    var cards = document.createDocumentFragment();
     visible.forEach(function (item, index) {
       var card = document.createElement("button");
       card.type = "button";
@@ -591,24 +911,40 @@
         '<div class="card-art"><span class="card-glyph" aria-hidden="true"></span><span class="card-number"></span></div>' +
         '<div class="card-copy"><div class="card-title-row"><h3 class="card-title"></h3><span class="favorite-mark" aria-hidden="true"></span></div><p class="card-meta"></p></div>';
       card.querySelector(".card-glyph").textContent = item.glyph;
-      card.querySelector(".card-number").textContent = "ANIME  /  " + String(index + 1).padStart(2, "0");
+      card.querySelector(".card-number").textContent = item.posterUrl ? "" : "ANIME  /  " + String(index + 1).padStart(2, "0");
+      renderPoster(card.querySelector(".card-art"), item.posterUrl);
       card.querySelector(".card-title").textContent = item.title;
       card.querySelector(".favorite-mark").textContent = isFavorite(item.id) ? "♥" : "";
       card.querySelector(".card-meta").textContent = item.genre + "  ·  " + item.year + "  ·  " + getSeriesSummary(item);
       card.addEventListener("click", function () {
         openDetails(item);
       });
-      grid.appendChild(card);
+      cards.appendChild(card);
     });
+    grid.appendChild(cards);
     emptyState.hidden = visible.length > 0;
   }
 
   function openDetails(item) {
-    selectedAnime = item;
-    document.getElementById("detail-art").style.setProperty("--art-background", item.background);
+    suspendLiveForLibrary();
+    var art = document.getElementById("detail-art");
+    art.style.setProperty("--art-background", item.background);
+    renderPoster(art, item.posterUrl);
     document.getElementById("detail-title").textContent = item.title;
     document.getElementById("detail-genre").textContent = item.genre + "  ·  " + item.year + "  ·  " + getSeriesSummary(item);
     document.getElementById("detail-description").textContent = item.description;
+    var progress = readProgress()[item.id] || { part: 0, episode: 1 };
+    prepareEpisodeSelection(item, progress.part, progress.episode || 1);
+    document.getElementById("detail-status").textContent = "";
+    updateFavoriteButton();
+    detailDialog.showModal();
+    window.setTimeout(function () {
+      document.getElementById("marathon-button").focus();
+    }, 0);
+  }
+
+  function prepareEpisodeSelection(item, partIndex, episode) {
+    selectedAnime = item;
     var parts = getSeriesParts(item);
     var partSelect = document.getElementById("part-select");
     partSelect.innerHTML = "";
@@ -618,16 +954,9 @@
       option.textContent = getPartTitle(part);
       partSelect.appendChild(option);
     });
-    var progress = readProgress()[item.id] || { part: 0, episode: 1 };
-    partSelect.value = String(Math.min(progress.part || 0, parts.length - 1));
-    renderEpisodeOptions(progress.episode || 1);
+    partSelect.value = String(Math.max(0, Math.min(Number(partIndex) || 0, parts.length - 1)));
+    renderEpisodeOptions(episode);
     updateEpisodeSourceInput();
-    document.getElementById("detail-status").textContent = "";
-    updateFavoriteButton();
-    detailDialog.showModal();
-    window.setTimeout(function () {
-      document.getElementById("marathon-button").focus();
-    }, 0);
   }
 
   function getEpisodeCount(item, partIndex) {
@@ -688,9 +1017,11 @@
     return item.id + ":" + part + ":" + episode;
   }
 
-  function getEpisodeSource(item, part, episode) {
-    var sources = readVideoSources();
-    return sources[getEpisodeSourceKey(item, part, episode)] || (part === 0 && episode === 1 ? sources[item.id] : "") || "";
+  function getEpisodeSource(item, part, episode, sources) {
+    sources = sources || readVideoSources();
+    return sources[getEpisodeSourceKey(item, part, episode)] ||
+      (part === 0 && episode === 1 ? sources[item.id] : "") ||
+      (part === 0 && item.streams ? item.streams[episode] : "") || "";
   }
 
   function updateEpisodeSourceInput() {
@@ -743,35 +1074,111 @@
     localStorage.setItem("anime-tv-marathon-progress", JSON.stringify(progress));
   }
 
+  function stopEpisodeHls() {
+    if (episodeHls) {
+      episodeHls.destroy();
+      episodeHls = null;
+    }
+  }
+
+  function playEpisodeSource(url, title) {
+    stopEpisodeHls();
+    videoPlayer.pause();
+    videoPlayer.removeAttribute("src");
+    videoPlayer.load();
+    if (!isHlsUrl(url) || !supportsHlsJs()) {
+      videoPlayer.src = url;
+      videoPlayer.play().catch(function () {
+        if (playerDialog.open && videoPlayer.getAttribute("src") === url) {
+          document.getElementById("player-title").textContent = title + " — нажмите ▶ для запуска";
+        }
+      });
+      return;
+    }
+    var hls = new window.Hls();
+    episodeHls = hls;
+    hls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+      if (episodeHls === hls && playerDialog.open && videoPlayer.paused) {
+        videoPlayer.play().catch(function (error) {
+          if (episodeHls === hls && error.name === "NotAllowedError") {
+            document.getElementById("player-title").textContent = title + " — нажмите ▶ для запуска";
+          }
+        });
+      }
+    });
+    hls.on(window.Hls.Events.ERROR, function (_event, data) {
+      if (episodeHls === hls && data && data.fatal) {
+        document.getElementById("player-title").textContent = title + " — ошибка воспроизведения HLS";
+      }
+    });
+    hls.attachMedia(videoPlayer);
+    hls.loadSource(url);
+    videoPlayer.play().catch(function () {});
+  }
+
   function playSelectedEpisode(part, episode, messageIfMissing) {
     var url = getEpisodeSource(selectedAnime, part, episode);
-    document.getElementById("part-select").value = String(part);
+    if (part !== getSelectedPart()) {
+      document.getElementById("part-select").value = String(part);
+      renderEpisodeOptions(episode);
+    }
     document.getElementById("episode-select").value = String(episode);
     updateEpisodeSourceInput();
     if (!isPlaybackUrl(url)) {
       document.getElementById("detail-status").textContent = messageIfMissing;
       return false;
     }
+    suspendLiveForLibrary();
     saveProgress(part, episode);
     detailDialog.close();
     var parts = getSeriesParts(selectedAnime);
-    document.getElementById("player-title").textContent =
-      selectedAnime.title + " · " + getPartTitle(parts[part]) + " · серия " + episode;
-    videoPlayer.src = url;
+    var title = selectedAnime.title + " · " + getPartTitle(parts[part]) + " · серия " + episode;
+    document.getElementById("player-title").textContent = title;
     if (!playerDialog.open) {
       playerDialog.showModal();
     }
-    videoPlayer.play().catch(function () {
-      document.getElementById("player-title").textContent += " — нажмите ▶ для запуска";
-    });
+    playEpisodeSource(url, title);
     return true;
   }
 
   function startMarathon() {
-    playSelectedEpisode(0, 1, "Добавьте разрешённую ссылку для первой серии, чтобы начать марафон.");
     document.getElementById("part-select").value = "0";
     renderEpisodeOptions(1);
     updateEpisodeSourceInput();
+    playSelectedEpisode(0, 1, "Добавьте разрешённую ссылку для первой серии, чтобы начать марафон.");
+  }
+
+  function playRandomFavorite() {
+    var status = document.getElementById("random-favorite-status");
+    var favoriteIds = new Set(readList("anime-tv-favorites"));
+    var sources = readVideoSources();
+    var candidates = [];
+    anime.forEach(function (item) {
+      if (!favoriteIds.has(item.id)) {
+        return;
+      }
+      var episodes = [];
+      getSeriesParts(item).forEach(function (_part, index) {
+        var count = getEpisodeCount(item, index);
+        for (var episode = 1; episode <= count; episode += 1) {
+          if (isPlaybackUrl(getEpisodeSource(item, index, episode, sources))) {
+            episodes.push({ part: index, number: episode });
+          }
+        }
+      });
+      if (episodes.length) {
+        candidates.push({ item: item, episodes: episodes });
+      }
+    });
+    if (!candidates.length) {
+      status.textContent = "В коллекции пока нет серий, доступных для просмотра.";
+      return;
+    }
+    var chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    var episode = chosen.episodes[Math.floor(Math.random() * chosen.episodes.length)];
+    status.textContent = "";
+    prepareEpisodeSelection(chosen.item, episode.part, episode.number);
+    playSelectedEpisode(episode.part, episode.number, "");
   }
 
   function updateFavoriteButton() {
@@ -794,11 +1201,12 @@
 
   function startPlayback() {
     var url = document.getElementById("video-url").value.trim();
-    if (url && !saveVideoSource()) {
+    var source = getEpisodeSource(selectedAnime, getSelectedPart(), getSelectedEpisode());
+    if (url && url !== source && !saveVideoSource()) {
       return;
     }
     if (!url) {
-      url = getEpisodeSource(selectedAnime, getSelectedPart(), getSelectedEpisode());
+      url = source;
     }
     if (!url) {
       document.getElementById("detail-status").textContent = "Сначала добавьте разрешённую ссылку на эту серию.";
@@ -829,6 +1237,7 @@
   }
 
   function closePlayer() {
+    stopEpisodeHls();
     videoPlayer.pause();
     videoPlayer.removeAttribute("src");
     videoPlayer.load();
@@ -838,20 +1247,20 @@
   }
 
   function getActiveDialog() {
-    if (liveDialog.open) {
-      return liveDialog;
-    }
     if (playerDialog.open) {
       return playerDialog;
     }
     if (detailDialog.open) {
       return detailDialog;
     }
+    if (isLiveFullscreen()) {
+      return liveDialog;
+    }
     return null;
   }
 
   function getFocusableElements(container) {
-    var selector = "button, a[href], input:not([type='hidden']), [tabindex]:not([tabindex='-1'])";
+    var selector = "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
     return Array.prototype.slice.call((container || document).querySelectorAll(selector))
       .filter(function (element) {
         return element.getClientRects().length > 0 && !element.disabled;
@@ -865,7 +1274,78 @@
     }
   }
 
+  function selectMenuSection(section) {
+    menuSection = section;
+    var library = section === "catalog" || section === "favorites";
+    var channelList = section === "channels" || section === "cinema";
+    document.querySelectorAll(".nav-link").forEach(function (button) {
+      var active = button.dataset.section === section;
+      button.classList.toggle("active", active);
+      if (active) {
+        button.setAttribute("aria-current", "page");
+      } else {
+        button.removeAttribute("aria-current");
+      }
+    });
+    updateLiveDock();
+    document.getElementById("channels-section").hidden = !channelList;
+    document.getElementById("settings-section").hidden = section !== "settings";
+    document.getElementById("catalog-section").hidden = !library;
+    document.getElementById("catalog-hint").hidden = section === "favorites";
+    document.getElementById("collection-random").hidden = section !== "favorites";
+    document.getElementById("random-favorite-status").textContent = "";
+    document.querySelector(".search").hidden = !library;
+    if (channelList) {
+      document.getElementById("channels-title").textContent = section === "cinema" ? "Кино ТВ" : "Каналы";
+      renderChannelCards();
+      if (section === "cinema" && !liveChannels.some(isCinemaChannel)) {
+        setGuideStatus("Киноканалы пока недоступны.");
+      } else {
+        setGuideStatus(liveChannels.length + " " + channelsWord(liveChannels.length) + " · расписание по местному времени");
+      }
+    }
+    if (library) {
+      document.getElementById("section-title").textContent = section === "favorites" ? "Моя коллекция" : "Марафоны";
+      renderCards();
+    }
+    if (section === "home") {
+      renderHomeHistory();
+    }
+  }
+
+  function openHomeSection(section) {
+    selectMenuSection(section);
+    document.querySelector(".nav-link[data-section='" + section + "']").focus();
+  }
+
   document.getElementById("live-close-button").addEventListener("click", closeLive);
+  document.getElementById("brand-home").addEventListener("click", function (event) {
+    event.preventDefault();
+    closeLive();
+  });
+  document.getElementById("home-watch-button").addEventListener("click", expandLive);
+  document.getElementById("live-dock-expand").addEventListener("click", expandLive);
+  document.getElementById("live-dock-close").addEventListener("click", function () {
+    liveDockDismissed = true;
+    stopLivePlayback();
+    updateLiveDock();
+    document.querySelector(".nav-link.active").focus();
+  });
+  document.getElementById("home-channel-list").addEventListener("click", function () { openHomeSection("channels"); });
+  document.getElementById("home-marathons-button").addEventListener("click", function () { openHomeSection("catalog"); });
+  document.getElementById("random-favorite-button").addEventListener("click", playRandomFavorite);
+  autoplaySetting.addEventListener("change", function () {
+    try {
+      localStorage.setItem(fullscreenKey, String(autoplaySetting.checked));
+    } catch (error) {
+      // The preference still applies while the app is open.
+    }
+  });
+  detailDialog.addEventListener("close", function () {
+    restoreLiveAfterLibrary();
+    renderHomeHistory();
+  });
+  playerDialog.addEventListener("close", restoreLiveAfterLibrary);
   document.getElementById("live-previous-button").addEventListener("click", function () {
     changeChannel(-1);
   });
@@ -896,12 +1376,13 @@
     }
   });
   liveVideo.addEventListener("playing", function () {
-    liveErrorStreak = 0;
+    seekToLivePosition();
     document.getElementById("live-screen").classList.add("has-video");
     document.getElementById("live-play-button").textContent = "Ⅱ Пауза";
     setLiveStatus("");
   });
   liveVideo.addEventListener("loadedmetadata", seekToLivePosition);
+  liveVideo.addEventListener("loadeddata", seekToLivePosition);
   liveVideo.addEventListener("pause", function () {
     if (liveDialog.open && isPlaybackUrl(getLiveProgram(currentProgramIndex) && getLiveProgram(currentProgramIndex).playbackUrl)) {
       document.getElementById("live-play-button").textContent = "▶ Смотреть";
@@ -918,15 +1399,75 @@
     }
     reportLiveError(source, "код " + liveVideo.error.code);
   });
-  liveVideo.addEventListener("ended", function () {
-    if (liveDialog.open) {
-      advanceLiveProgram();
+  liveVideo.addEventListener("ended", finishLiveProgram);
+  liveEmbed.addEventListener("load", function () {
+    if (liveEmbedSession && livePlaybackRequested) {
+      sendEmbedCommand("play");
     }
   });
-  liveVideo.addEventListener("timeupdate", function () {
-    if (Number.isFinite(liveVideo.duration) && liveVideo.duration > 0) {
-      var progress = Math.round(liveVideo.currentTime / liveVideo.duration * 100);
-      document.querySelector(".live-progress span").style.width = Math.max(0, Math.min(100, progress)) + "%";
+  window.addEventListener("message", function (event) {
+    var session = liveEmbedSession;
+    if (!liveDialog.open || !session || event.source !== liveEmbed.contentWindow ||
+        event.origin !== session.origin) {
+      return;
+    }
+    var message = event.data;
+    if (typeof message === "string") {
+      try {
+        message = JSON.parse(message);
+      } catch (error) {
+        return;
+      }
+    }
+    if (!message) {
+      return;
+    }
+    var key = message.key;
+    var canSeek = session.origin === kodikOrigin || session.origin === aksorOrigin;
+    if ((canSeek && key === "kodik_player_video_ended") ||
+        (session.origin === datavexOrigin && message.event === "ended")) {
+      session.playing = false;
+      finishLiveProgram();
+      return;
+    }
+    if (canSeek && key === "kodik_player_duration_update" && Number(message.value) > 0) {
+      var firstDuration = !session.duration;
+      session.duration = Number(message.value);
+      if (firstDuration && session.seekPending && livePlaybackRequested) {
+        seekLiveEmbed();
+        if (!session.playing) {
+          sendEmbedCommand("play");
+        }
+      }
+    }
+    var started = key === "kodik_player_video_started" || key === "player_video_started";
+    if (canSeek && session.seekPending && livePlaybackRequested && (started || key === "kodik_player_time_update")) {
+      session.seekPending = false;
+      if (started || Math.abs(Number(message.value) - currentLiveOffset()) > 2) {
+        seekLiveEmbed();
+      }
+    }
+    if ((canSeek && (started || key === "kodik_player_play" || key === "player_play" || key === "kodik_player_time_update")) ||
+        (session.origin === datavexOrigin && (message.event === "startWatching" || message.event === "viewProgress"))) {
+      if (!session.playing && isLiveFullscreen() && document.activeElement === liveEmbed) {
+        document.getElementById("live-play-button").focus();
+      }
+      session.playing = true;
+      document.getElementById("live-play-button").textContent = "Ⅱ Пауза";
+      setLiveStatus("");
+    } else if (canSeek && (key === "kodik_player_pause" || key === "player_pause")) {
+      session.playing = false;
+      document.getElementById("live-play-button").textContent = "▶ Смотреть";
+    }
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && liveDialog.open && !syncLiveSchedule()) {
+      if (liveSource && !liveVideo.paused) {
+        liveSource.seekPending = true;
+        seekToLivePosition();
+      } else if (liveEmbedSession && liveEmbedSession.playing) {
+        seekLiveEmbed();
+      }
     }
   });
 
@@ -942,15 +1483,7 @@
 
   document.querySelectorAll(".nav-link").forEach(function (button) {
     button.addEventListener("click", function () {
-      var section = button.getAttribute("data-section");
-      document.querySelectorAll(".nav-link").forEach(function (link) {
-        link.classList.toggle("active", link === button);
-      });
-      document.getElementById("channels-section").hidden = section !== "channels";
-      document.getElementById("catalog-section").hidden = section === "channels";
-      document.querySelector(".search").hidden = section === "channels";
-      document.getElementById("section-title").textContent = section === "favorites" ? "Избранное" : "Каталог";
-      renderCards();
+      selectMenuSection(button.dataset.section);
     });
   });
 
@@ -958,13 +1491,18 @@
     var key = event.key;
     var keyCode = event.keyCode || event.which;
     var activeDialog = getActiveDialog();
-    if (liveDialog.open) {
-      if (key === "ChannelUp" || keyCode === 427 || key === "ArrowUp") {
+    if (!playerDialog.open && !detailDialog.open) {
+      if (key === "ContextMenu" || key === "Menu") {
+        event.preventDefault();
+        closeLive();
+        return;
+      }
+      if (key === "ChannelUp" || keyCode === 427) {
         event.preventDefault();
         changeChannel(1);
         return;
       }
-      if (key === "ChannelDown" || keyCode === 428 || key === "ArrowDown") {
+      if (key === "ChannelDown" || keyCode === 428) {
         event.preventDefault();
         changeChannel(-1);
         return;
@@ -976,23 +1514,18 @@
     var mediaStop = key === "MediaStop" || key === "Stop" || keyCode === 413;
     if (mediaPlay || mediaPause || mediaToggle || mediaStop) {
       event.preventDefault();
-      if (liveDialog.open) {
+      if (liveDialog.open && (menuSection === "home" || liveDialog.classList.contains("live-docked")) &&
+          !playerDialog.open && !detailDialog.open) {
         var liveProgram = getLiveProgram(currentProgramIndex);
-        if (liveProgram && isEmbedUrl(liveProgram.embedUrl) && mediaPause) {
-          liveEmbed.focus();
-          setLiveStatus("Пауза управляется внутри плеера источника.");
-        } else if (liveProgram && isEmbedUrl(liveProgram.embedUrl) && mediaStop) {
+        if (liveProgram && isEmbedUrl(liveProgram.embedUrl) && mediaStop) {
+          livePlaybackRequested = false;
           stopLiveEmbed();
           document.getElementById("live-play-button").textContent = "▶ Открыть плеер";
           setLiveStatus("Плеер остановлен.");
         } else if (mediaStop || mediaPause) {
-          liveVideo.pause();
-          if (mediaStop && Number.isFinite(liveVideo.duration)) {
-            liveVideo.currentTime = 0;
-          }
-          liveSeekOffsetSeconds = 0;
+          pauseLive();
         } else if (mediaPlay) {
-          playLiveProgram();
+          resumeLive();
         } else {
           toggleLivePlayback();
         }
@@ -1024,16 +1557,19 @@
       return;
     }
     var backPressed = key === "Escape" || key === "Backspace" || keyCode === 461 || keyCode === 10009;
+    if (backPressed && key === "Backspace" && event.target.matches("input, textarea, select")) {
+      return;
+    }
     if (backPressed) {
-      if (liveDialog.open) {
-        event.preventDefault();
-        closeLive();
-      } else if (playerDialog.open) {
+      if (playerDialog.open) {
         event.preventDefault();
         closePlayer();
       } else if (detailDialog.open) {
         event.preventDefault();
         detailDialog.close();
+      } else if (isLiveFullscreen() || menuSection !== "home") {
+        event.preventDefault();
+        closeLive();
       }
       return;
     }
@@ -1050,7 +1586,7 @@
     if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(key)) {
       return;
     }
-    if (event.target.matches("video") || (event.target.matches("input, textarea") && (key === "ArrowLeft" || key === "ArrowRight"))) {
+    if (event.target.matches("video, select, textarea") || (event.target.matches("input") && (key === "ArrowLeft" || key === "ArrowRight"))) {
       return;
     }
 
@@ -1094,7 +1630,15 @@
     }
   });
 
+  try {
+    autoplaySetting.checked = localStorage.getItem(fullscreenKey) !== "false";
+  } catch (error) {
+    // Keep the default when storage is disabled.
+  }
+  renderMenuClock();
+  renderHomeHistory();
   renderCards();
+  loadLocalFavorites();
   loadLineup().then(function (lineup) {
     guide = lineup;
     liveChannels = lineup && Array.isArray(lineup.channels) ? lineup.channels : [];
@@ -1103,17 +1647,20 @@
     }
     setGuideStatus(liveChannels.length + " " + channelsWord(liveChannels.length) + " · расписание по местному времени");
     renderChannelCards();
+    renderHomeChannels();
+    startInitialChannel();
   }).catch(function (error) {
     var localGuide = window.ANIME_TV_LINEUP;
     liveChannels = localGuide && Array.isArray(localGuide.channels) ? localGuide.channels : [];
     setGuideStatus(error.message + (liveChannels.length ? " Показана локальная демо-сетка." : ""));
     renderChannelCards();
+    renderHomeChannels();
+    if (!liveChannels.length) {
+      document.getElementById("home-program-title").textContent = "Эфир недоступен";
+      document.getElementById("home-program-meta").textContent = error.message;
+    }
+    startInitialChannel();
   });
   window.setInterval(renderChannelCards, 60000);
-  window.requestAnimationFrame(function () {
-    var firstChannel = document.querySelector(".channel-card");
-    if (firstChannel) {
-      firstChannel.focus();
-    }
-  });
+  window.setInterval(renderMenuClock, 1000);
 }());
