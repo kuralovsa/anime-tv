@@ -40,6 +40,9 @@ jobs:
       - name: Check guide
         run: node scripts/check-guide.js dist/api/v1/guide.json
         
+      - name: Copy site
+        run: cp -r index.html app.js style.css marathon-core.js feed-config.js icon.png vendor dist/
+        
       - name: Setup Pages
         uses: actions/configure-pages@v5
         
